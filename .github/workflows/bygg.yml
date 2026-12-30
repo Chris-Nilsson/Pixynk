@@ -101,6 +101,11 @@ jobs:
       - name: Dela en mapp och skapa en exFAT-disk
         run: bash verktyg/mac/provdiskar.sh
 
+      # Tillfälligt: vad en nätverksmapp visar direkt efter en ändring.
+      - name: Nätverksmappens beteende
+        continue-on-error: true
+        run: /usr/bin/python3 verktyg/mac/nasbeteende.py
+
       - name: Kodkontroll
         run: cargo clippy --locked --workspace --exclude pixynk --all-targets -- -D warnings
 
@@ -112,6 +117,7 @@ jobs:
       - name: Tester på en exFAT-disk
         if: ${{ !cancelled() }}
         run: &annan_disk |
+          printf gammal > "$BILDSYNK_DELNING/olika.jpg"
           utan="--skip lank --skip last --skip slutar_svara --skip som_inte_gar_att_flytta --skip byta_tillbaka --skip sista_kopian --skip natverket --skip macfiler_foljer_med"
           TMPDIR="$PLATS" cargo test --locked --no-fail-fast -p karna -p kopiera --lib -- --test-threads=4 $utan
         env:
