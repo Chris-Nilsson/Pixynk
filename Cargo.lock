@@ -1619,6 +1619,8 @@ name = "karna"
 version = "1.0.1"
 dependencies = [
  "kamadak-exif",
+ "libc",
+ "objc2",
  "serde",
  "testdata",
  "windows",

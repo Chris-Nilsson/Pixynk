@@ -313,13 +313,10 @@ mod tests {
     fn narmaste_mapp_med_datum_avgor() {
         let foto = tolka("2006:07:28 18:00:00").giltigt().unwrap();
         let stammer = |fil: &str| stammer_med_mapp(foto, Path::new(fil));
-        assert_eq!(stammer("2006\\2006-07-28_30\\a.jpg"), Some(true));
-        assert_eq!(
-            stammer("2006\\2006-07-28_30\\[Originals]\\a.jpg"),
-            Some(true)
-        );
-        assert_eq!(stammer("2006\\2006-12-24\\a.jpg"), Some(false));
-        assert_eq!(stammer("2006\\Blandat\\a.jpg"), Some(true));
-        assert_eq!(stammer("Blandat\\2006.jpg"), None);
+        assert_eq!(stammer("2006/2006-07-28_30/a.jpg"), Some(true));
+        assert_eq!(stammer("2006/2006-07-28_30/[Originals]/a.jpg"), Some(true));
+        assert_eq!(stammer("2006/2006-12-24/a.jpg"), Some(false));
+        assert_eq!(stammer("2006/Blandat/a.jpg"), Some(true));
+        assert_eq!(stammer("Blandat/2006.jpg"), None);
     }
 }

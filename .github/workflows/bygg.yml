@@ -8,7 +8,7 @@ on:
       vad:
         description: Vad som ska köras
         type: choice
-        options: [windows, riskprov-mac, riskprov-mac-nat, smbprov-mac]
+        options: [windows, karna-mac, riskprov-mac, riskprov-mac-nat, smbprov-mac]
         default: windows
 
 permissions:
@@ -59,6 +59,47 @@ jobs:
           persist-credentials: false
       - name: Prov
         run: bash verktyg/mac/smbprov.sh
+
+  # Etapp 1 för Mac: kärnan, som jämför och visar bilder.
+  karna-mac:
+    if: inputs.vad == 'karna-mac'
+    strategy:
+      fail-fast: false
+      matrix:
+        dator: [macos-15, macos-26, xcode-27]
+    runs-on: ${{ matrix.dator }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Kontrollera biblioteken innan de hämtas
+        run: python3 verktyg/kontrollera_alder.py && python3 verktyg/kontrollera_skrivskydd.py
+
+      - name: Hämta ExifTool med låst kontrollsumma
+        run: |
+          fil="$RUNNER_TEMP/exiftool.tgz"
+          curl -sSfL --retry 3 --proto '=https' --proto-redir '=https' -o "$fil" https://sourceforge.net/projects/exiftool/files/Image-ExifTool-13.68.tar.gz/download
+          echo "5924f8d1c12f1ac2327eaa0fc59516506d3ae14fdaf5e691b025a0946c2453ef  $fil" | shasum -a 256 -c -
+          tar -xzf "$fil" -C "$RUNNER_TEMP"
+          echo "BILDSYNK_EXIFTOOL=$RUNNER_TEMP/Image-ExifTool-13.68" >> "$GITHUB_ENV"
+
+      - name: Kodkontroll
+        run: cargo clippy --locked -p karna -p testdata --all-targets -- -D warnings
+
+      - name: Tester
+        run: cargo test --locked -p karna --no-fail-fast
+
+      # Läsningen förbi minnet måste fungera även på minneskort och USB-diskar.
+      - name: Tester på en exFAT-disk
+        run: |
+          hdiutil create -quiet -size 300m -fs ExFAT -volname PROV "$RUNNER_TEMP/exfat.dmg"
+          hdiutil attach -quiet "$RUNNER_TEMP/exfat.dmg"
+          TMPDIR=/Volumes/PROV cargo test --locked -p karna --lib -- system:: kalla:: exiftool::
 
   windows:
     if: inputs.vad == 'windows'

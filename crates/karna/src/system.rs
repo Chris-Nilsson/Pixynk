@@ -5,12 +5,14 @@
 
 #![allow(unsafe_code)]
 
-use std::fs::File;
+use std::ffi::OsString;
+use std::fs::{File, Metadata};
 use std::io;
 use std::marker::PhantomData;
-use std::os::windows::ffi::OsStrExt;
+use std::os::windows::ffi::{OsStrExt, OsStringExt};
+use std::os::windows::fs::MetadataExt;
 use std::os::windows::io::FromRawHandle;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::ptr::{null, null_mut};
 
 use windows_sys::Win32::Foundation::{
@@ -39,10 +41,46 @@ use windows_sys::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpeci
 use windows_sys::Win32::UI::Shell::{ILFree, SHOpenFolderAndSelectItems, SHParseDisplayName};
 
 use crate::datum::Tidpunkt;
-use crate::kalla::Tid;
+use crate::kalla::{Tid, Typ};
 use crate::volym::{Enhet, Enhetstyp};
 
 const INGEN_ATKOMST: u32 = 0;
+
+/// Felen när en disk inte kan läsas förbi minnet: ERROR_NOT_SUPPORTED och
+/// ERROR_INVALID_PARAMETER.
+pub const STODS_INTE: [i32; 2] = [50, 87];
+
+/// Filen finns bara i molnet och skulle laddas ner om den öppnades.
+const BARA_I_MOLNET: u32 = 0x0040_0000 | 0x0004_0000 | 0x0000_1000;
+
+pub fn typ_av(info: &Metadata) -> Typ {
+    if info.file_type().is_symlink() {
+        Typ::Lank
+    } else if info.is_dir() {
+        Typ::Mapp
+    } else {
+        Typ::Fil {
+            storlek: info.file_size(),
+            andrad: Tid(info.last_write_time()),
+            bara_i_molnet: info.file_attributes() & BARA_I_MOLNET != 0,
+        }
+    }
+}
+
+/// Sökvägen i den form som Utforskaren förstår, utan `\\?\`.
+pub fn vanlig_sokvag(sokvag: &Path) -> PathBuf {
+    let delar: Vec<u16> = sokvag.as_os_str().encode_wide().collect();
+    let utan = |inledning: &str| {
+        let inledning: Vec<u16> = inledning.encode_utf16().collect();
+        delar.strip_prefix(&inledning[..]).map(OsString::from_wide)
+    };
+    if let Some(rest) = utan(r"\\?\UNC\") {
+        let mut natverk = OsString::from(r"\\");
+        natverk.push(rest);
+        return natverk.into();
+    }
+    utan(r"\\?\").map_or_else(|| sokvag.to_owned(), PathBuf::from)
+}
 
 /// SHA-256, beräknad av Windows.
 pub struct Sha256(BCRYPT_HASH_HANDLE);
@@ -100,7 +138,7 @@ fn kontrollera(status: i32) -> io::Result<()> {
 }
 
 /// Om Windows visas på svenska för användaren.
-pub fn svenska_windows() -> bool {
+pub fn pa_svenska() -> bool {
     // SAFETY: tar inga argument och kan inte misslyckas.
     let sprak = unsafe { GetUserDefaultUILanguage() };
     // Huvudspråket ligger i de tio lägsta bitarna. 0x1D är svenska.

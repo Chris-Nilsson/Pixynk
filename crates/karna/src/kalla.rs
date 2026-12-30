@@ -1,18 +1,13 @@
 //! Läslagret: enda vägen till filerna som jämförs, och den kan bara läsa.
 
 use std::ffi::{OsStr, OsString};
-use std::fs::{File, Metadata};
+use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::ops::Range;
-use std::os::windows::ffi::{OsStrExt, OsStringExt};
-use std::os::windows::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use crate::system::{self, Identitet};
 use crate::text::Text;
-
-/// Filen finns bara i molnet och skulle laddas ner om den öppnades.
-const BARA_I_MOLNET: u32 = 0x0040_0000 | 0x0004_0000 | 0x0000_1000;
 
 /// En tidpunkt i Windows format: steg om 100 nanosekunder sedan år 1601.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -34,7 +29,8 @@ pub enum Typ {
         bara_i_molnet: bool,
     },
     Mapp,
-    /// En länk till en annan plats. Den följs aldrig.
+    /// En länk till en annan plats, eller något annat som inte är en vanlig
+    /// fil. Den följs aldrig.
     Lank,
 }
 
@@ -114,20 +110,9 @@ impl Diskkalla {
         }
     }
 
-    /// Sökvägen i den form som Utforskaren förstår, utan `\\?\`.
+    /// Sökvägen i den form som Utforskaren och Finder förstår.
     pub fn vanlig_sokvag(&self, fil: &Path) -> PathBuf {
-        let sokvag = self.rot.join(fil);
-        let delar: Vec<u16> = sokvag.as_os_str().encode_wide().collect();
-        let utan = |inledning: &str| {
-            let inledning: Vec<u16> = inledning.encode_utf16().collect();
-            delar.strip_prefix(&inledning[..]).map(OsString::from_wide)
-        };
-        if let Some(rest) = utan(r"\\?\UNC\") {
-            let mut natverk = OsString::from(r"\\");
-            natverk.push(rest);
-            return natverk.into();
-        }
-        utan(r"\\?\").map_or_else(|| sokvag.clone(), PathBuf::from)
+        system::vanlig_sokvag(&self.rot.join(fil))
     }
 
     /// Hela sökvägen, i formen som klarar långa namn.
@@ -140,7 +125,7 @@ impl Diskkalla {
         Ok(File::open(self.rot.join(fil))?)
     }
 
-    /// Öppnar en fil som läses förbi Windows minne, om disken klarar det.
+    /// Öppnar en fil som läses förbi datorns minne, om disken klarar det.
     pub fn oppna_forbi_minnet(&self, fil: &Path) -> Result<impl Read, Lasfel> {
         let plats = self.rot.join(fil);
         let (fil, forbi) = match system::oppna_forbi_minnet(&plats) {
@@ -178,7 +163,7 @@ impl Diskkalla {
             }
             plats.push(del);
             typ = match plats.symlink_metadata() {
-                Ok(info) => typ_av(&info),
+                Ok(info) => system::typ_av(&info),
                 Err(fel) if fel.kind() == io::ErrorKind::NotFound => return Ok(None),
                 Err(fel) => return Err(fel.into()),
             };
@@ -229,7 +214,7 @@ impl Kalla for Diskkalla {
             let info = post.metadata()?;
             poster.push(Post {
                 namn: post.file_name(),
-                typ: typ_av(&info),
+                typ: system::typ_av(&info),
             });
         }
         Ok(poster)
@@ -245,7 +230,7 @@ impl Kalla for Diskkalla {
 const BLOCK: usize = 1 << 20;
 const JAMN: usize = 4096;
 
-/// En fil som läses förbi Windows minne i hela block.
+/// En fil som läses förbi datorns minne i hela block.
 struct Diskfil {
     fil: File,
     forbi: bool,
@@ -260,12 +245,8 @@ struct Diskfil {
 
 /// En del nätverk och diskar kan bara läsas på det vanliga sättet.
 fn stods_inte(fel: &io::Error) -> bool {
-    const ERROR_NOT_SUPPORTED: i32 = 50;
-    const ERROR_INVALID_PARAMETER: i32 = 87;
-    matches!(
-        fel.raw_os_error(),
-        Some(ERROR_NOT_SUPPORTED | ERROR_INVALID_PARAMETER)
-    )
+    fel.raw_os_error()
+        .is_some_and(|kod| system::STODS_INTE.contains(&kod))
 }
 
 impl Read for Diskfil {
@@ -296,24 +277,15 @@ impl Read for Diskfil {
     }
 }
 
-fn typ_av(info: &Metadata) -> Typ {
-    if info.file_type().is_symlink() {
-        Typ::Lank
-    } else if info.is_dir() {
-        Typ::Mapp
-    } else {
-        Typ::Fil {
-            storlek: info.file_size(),
-            andrad: Tid(info.last_write_time()),
-            bara_i_molnet: info.file_attributes() & BARA_I_MOLNET != 0,
-        }
-    }
-}
-
 /// Namnet i den form som används för att para ihop filer: NFC och gemener.
 pub fn namnnyckel(namn: &OsStr) -> String {
     match namn.to_str().and_then(system::nfc) {
-        Some(text) => text.chars().flat_map(char::to_lowercase).collect(),
+        // På Mac kan ett namn innehålla `\\`, som annars skiljer mappar åt.
+        Some(text) => text
+            .chars()
+            .map(|tecken| if tecken == '\\' { '/' } else { tecken })
+            .flat_map(char::to_lowercase)
+            .collect(),
         // Ogiltig Unicode. Snedstrecket kan inte finnas i ett riktigt namn.
         None => format!("/{namn:?}"),
     }

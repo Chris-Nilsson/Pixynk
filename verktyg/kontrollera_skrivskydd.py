@@ -12,6 +12,9 @@ UNDANTAG: dict[str, set[str]] = {
     "crates/karna/src/system.rs": {"unsafe_code"},
     # Avkodar bilder och film. Granskas dessutom mot BARA_AVKODA nedan.
     "crates/karna/src/avkodning.rs": {"unsafe_code"},
+    # Motsvarigheterna för macOS. Granskas dessutom mot MAC_TILLATET nedan.
+    "crates/karna/src/system_mac.rs": {"unsafe_code"},
+    "crates/karna/src/avkodning_mac.rs": {"unsafe_code"},
     # Startar ExifTool. Granskas dessutom mot BARA_STARTA nedan.
     "crates/karna/src/exiftool.rs": {"disallowed_methods"},
     # Sparar profiler i appens egen mapp och vägrar mappar som jämförs.
@@ -62,8 +65,55 @@ FORBJUDET = re.compile(
 # ExifTool får bara de fasta argumenten.
 STARTAR = "crates/karna/src/exiftool.rs"
 BARA_STARTA = re.compile(
-    r"\bfs\b|\bFile\b|\bOpenOptions\b|\.arg\(|\.raw_arg\(|\.args\((?!argument\))"
+    r"\bfs\b|\bFile\b|\bOpenOptions\b|\.arg\(|\.raw_arg\(|\.args\((?!(?:argument|skript)\))"
     r"|-overwrite_original|-tagsFromFile|-(?:o|w|execute|stay_open|@)\b|\"-[^\"]*="
+)
+
+# Filerna för macOS får bara använda det som står här. Allt annat stoppas, så
+# att inget som kan skriva, flytta eller radera kommer in obemärkt.
+MAC_TILLATET: dict[str, set[str]] = {
+    "crates/karna/src/system_mac.rs": set(
+        # Fel, tal och strukturer.
+        "ENOTSUP EINVAL ENOTTY PATH_MAX _SC_PAGESIZE sysconf time_t tm localtime_r"
+        # Läser om en disk och dess filer.
+        " statfs getfsstat MNT_NOWAIT MNT_DONTBROWSE MNT_LOCAL attrlist getattrlist"
+        " ATTR_BIT_MAP_COUNT ATTR_VOL_INFO ATTR_VOL_UUID fcntl F_NOCACHE F_GETPATH"
+        # Släpper en fil ur minnet. Ytan går bara att läsa.
+        " mmap munmap msync mincore PROT_READ MAP_SHARED MAP_FAILED MS_SYNC MS_INVALIDATE"
+        # Text, kontrollsumma och vila.
+        " CFRelease CFStringCreateWithBytes CFStringCreateMutableCopy CFStringNormalize"
+        " CFStringGetLength CFStringGetCharacters CFLocaleCopyPreferredLanguages"
+        " CFArrayGetCount CFArrayGetValueAtIndex CC_SHA256_Init CC_SHA256_Update"
+        " CC_SHA256_Final IOPMAssertionCreateWithName IOPMAssertionRelease"
+        # Visar en fil i Finder.
+        " NSArray NSWorkspace NSURL arrayWithObject sharedWorkspace"
+        " activateFileViewerSelectingURLs fileURLWithFileSystemRepresentation"
+        " isDirectory relativeToURL".split()
+    ),
+    "crates/karna/src/avkodning_mac.rs": set(
+        "CGDataProviderCreateDirect CGColorSpaceCreateWithName CGBitmapContextCreate"
+        " CGContextSetInterpolationQuality CGContextSetRGBFillColor CGContextFillRect"
+        " CGContextDrawImage CGImageGetWidth CGImageGetHeight"
+        " CGImageSourceCreateWithDataProvider CGImageSourceGetPrimaryImageIndex"
+        " CGImageSourceCreateImageAtIndex CGImageSourceCopyPropertiesAtIndex"
+        " CFDictionaryGetValue CFNumberGetValue AVURLAsset URLAssetWithURL options"
+        " AVAssetImageGenerator assetImageGeneratorWithAsset duration"
+        " setAppliesPreferredTrackTransform copyCGImageAtTime actualTime error".split()
+    ),
+}
+MAC_NAMN = (
+    re.compile(r"\blibc::(\w+)"),
+    re.compile(r"\bclass!\((\w+)\)"),
+    re.compile(r'\bklass\(c"(\w+)"\)'),
+)
+# Funktionerna i macOS som filen själv beskriver.
+MAC_EXTERN = re.compile(r'\bextern "C" \{\n(.*?)\n\}', re.S)
+MAC_ANROP = re.compile(r"\bmsg_send!\s*\[(.*?)\](?=[;,)\s])", re.S)
+MAC_METOD = re.compile(r",\s*(\w+)\s*(?=:(?!:)|\Z)")
+MAC_ALDRIG = re.compile(
+    r"\bfs::(?!MetadataExt\b|FileExt;|\{File, Metadata\}|File;)\w*|\bFile::(?!open\b)\w+"
+    r"|\bOpenOptions\b|\bCommand\b|\bwrite_(?:at|all)\w*|\buse libc\b|\bsel!|\bdlsym\b"
+    r"|\blink_name\b"
 )
 
 # avkodning.rs får bara läsa: inget där får kunna skriva en bild, en film eller
@@ -180,6 +230,24 @@ def granska(fil: Path) -> list[str]:
             fel.append(f"{namn}: ska starta exakt ett program")
         for traff in BARA_STARTA.finditer(text):
             fel.append(f"{namn}: använder {traff[0]}")
+        if 'const PERL: &str = "/usr/bin/perl";' not in text:
+            fel.append(f"{namn}: ExifTool ska köras med macOS egen Perl")
+    if namn in MAC_TILLATET:
+        # Testerna sist i filen får skapa sina egna påhittade filer.
+        koden = text.split("#[cfg(test)]")[0]
+        namnen = [traff for monster in MAC_NAMN for traff in monster.findall(koden)]
+        for block in MAC_EXTERN.findall(koden):
+            namnen += re.findall(r"\bfn (\w+)", block)
+        for anrop in MAC_ANROP.findall(koden):
+            namnen += MAC_METOD.findall(anrop)
+        if koden.count("msg_send![") != len(MAC_ANROP.findall(koden)):
+            fel.append(f"{namn}: ett anrop går inte att granska")
+        for okant in sorted(set(namnen) - MAC_TILLATET[namn]):
+            fel.append(f"{namn}: använder {okant}")
+        for traff in MAC_ALDRIG.finditer(koden):
+            fel.append(f"{namn}: använder {traff[0]}")
+    elif namn.endswith("_mac.rs"):
+        fel.append(f"{namn}: saknas i MAC_TILLATET")
     if namn == AVKODAR:
         for traff in BARA_AVKODA.finditer(text):
             fel.append(f"{namn}: använder {traff[0]}")

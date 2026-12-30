@@ -4,6 +4,11 @@
 pub const STANDARD: &[&str] = &[
     "._*",
     ".DS_Store",
+    ".Spotlight-V100",
+    ".Trashes",
+    ".fseventsd",
+    ".TemporaryItems",
+    ".DocumentRevisions-V100",
     "Thumbs.db",
     "desktop.ini",
     "*.db",
@@ -16,9 +21,9 @@ pub const STANDARD: &[&str] = &[
 ];
 
 /// Papperskorgen: hit flyttas filer som ersätts, ångras eller väljs bort.
-/// Namnet följer språket i Windows när en ny papperskorg skapas.
+/// Namnet följer språket i datorn när en ny papperskorg skapas.
 pub const PAPPERSKORG: &str = "Pixynk papperskorg";
-/// Papperskorgens namn när Windows inte visas på svenska.
+/// Papperskorgens namn när datorn inte visas på svenska.
 pub const TRASHBIN: &str = "Pixynk trashbin";
 /// Papperskorgens namn före version 1.0, när appen hette Bildsynk.
 pub const BILDSYNK_KORG: &str = "Bildsynk papperskorg";
@@ -28,7 +33,7 @@ pub const KORGNAMN: [&str; 3] = [PAPPERSKORG, TRASHBIN, BILDSYNK_KORG];
 
 /// Namnet på en ny papperskorg.
 pub fn ny_papperskorg() -> &'static str {
-    if crate::system::svenska_windows() {
+    if crate::system::pa_svenska() {
         PAPPERSKORG
     } else {
         TRASHBIN

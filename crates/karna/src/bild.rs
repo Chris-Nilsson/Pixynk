@@ -132,9 +132,9 @@ const MAX_SOK: u64 = 16 << 20;
 enum Visning {
     /// Fönstret kan visa filen som den är.
     Fonster,
-    /// Windows avkodar bilden, och annars letar ExifTool efter en inbäddad.
-    Windows,
-    /// ExifTool hämtar kamerans egen bild, och annars avkodar Windows.
+    /// Datorn avkodar bilden, och annars letar ExifTool efter en inbäddad.
+    System,
+    /// ExifTool hämtar kamerans egen bild, och annars avkodar datorn.
     Raw,
     Film,
     Ingen,
@@ -148,7 +148,7 @@ impl Visning {
                 Self::Fonster
             }
             "tif" | "tiff" | "heic" | "heif" | "hif" | "jxr" | "wdp" | "hdp" | "jxl" | "ico"
-            | "dds" | "psd" | "psb" => Self::Windows,
+            | "dds" | "psd" | "psb" => Self::System,
             "avi" | "mov" | "mp4" | "m4v" | "3gp" | "3g2" | "wmv" | "asf" | "mts" | "m2ts"
             | "mpg" | "mpeg" | "mkv" | "webm" => Self::Film,
             andelse if RAW.contains(&andelse) => Self::Raw,
@@ -216,7 +216,7 @@ const MAX_ANALYS: u32 = 8192;
 /// inte går att jämföra punkt för punkt, som RAW och film.
 pub fn bildpunkter(kalla: &Diskkalla, fil: &Path) -> Result<Option<Bildyta>, Lasfel> {
     match Visning::av(fil) {
-        Visning::Fonster | Visning::Windows => {
+        Visning::Fonster | Visning::System => {
             let bmp = avkodning::bild(kalla.oppna_fil(fil)?, MAX_ANALYS);
             Ok(bmp.as_deref().and_then(ur_bmp))
         }

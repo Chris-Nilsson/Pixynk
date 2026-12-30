@@ -72,7 +72,7 @@ impl Kalla for Stor {
 fn trehundratusen_filer_jamfors_snabbt() {
     let (mut a, mut b) = (Stor::default(), Stor::default());
     for i in 0..200_000u64 {
-        let mapp = format!("{}\\{:04}", 1990 + i / 6000, i / 50);
+        let mapp = format!("{}/{:04}", 1990 + i / 6000, i / 50);
         let namn = format!("DSC{i:06}.JPG");
         a.fil(&mapp, &namn, 1000 + i, i);
         // Var hundrade fil har en annan tid i målet.
@@ -96,7 +96,7 @@ fn trehundratusen_filer_jamfors_snabbt() {
         a.fil("Bara här", &format!("{i}.tif"), 9_000_000 + i, i);
     }
     for i in 0..5000u64 {
-        a.mapp(&format!("Tomma {}\\{i}", i / 100));
+        a.mapp(&format!("Tomma {}/{i}", i / 100));
     }
     let start = Instant::now();
     let villkor = Villkor {

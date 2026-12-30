@@ -48,15 +48,18 @@ fn kontrollera(bmp: Option<Vec<u8>>, matt: (u32, u32), vantade: [[u8; 3]; 4]) {
     assert!(lika && fick_matt == matt, "{fick_matt:?} {fick:?}");
 }
 
-/// Wine kan inte räkna om färger, 16 bitar eller film. Det provas i Windows.
-fn i_windows() -> bool {
-    std::env::var_os("GITHUB_ACTIONS").is_some()
+/// Wine kan inte räkna om färger, 16 bitar eller film. Det provas hos GitHub.
+fn riktigt_system() -> bool {
+    cfg!(target_os = "macos") || std::env::var_os("GITHUB_ACTIONS").is_some()
 }
 
 #[test]
 fn tiff_med_8_och_16_bitar_visas() {
     // Wine klarar bara den första.
-    for bitar in [8, 16].into_iter().take(if i_windows() { 2 } else { 1 }) {
+    for bitar in [8, 16]
+        .into_iter()
+        .take(if riktigt_system() { 2 } else { 1 })
+    {
         let tiff = tiff_farger(bitar, 1, &[]);
         let vantade = [ROTT, GRONT, BLATT, VITT];
         kontrollera(visa("a.tif", &tiff, 900), (160, 120), vantade);
@@ -76,7 +79,7 @@ fn tiff_vrids_ratt() {
 
 #[test]
 fn tiff_visas_med_sin_egen_fargrymd() {
-    if !i_windows() {
+    if !riktigt_system() {
         return;
     }
     for bitar in [8, 16] {
@@ -87,19 +90,22 @@ fn tiff_visas_med_sin_egen_fargrymd() {
 
 #[test]
 fn en_ruta_ur_filmen_visas() {
-    if !i_windows() {
+    if !riktigt_system() {
         return;
     }
     let vantade = [ROTT, GRONT, BLATT, VITT];
     kontrollera(visa("a.MOV", FILM_MOV, 900), (160, 120), vantade);
     kontrollera(visa("a.mp4", FILM_MOV, 60), (80, 60), vantade);
-    kontrollera(visa("a.avi", FILM_AVI, 900), (160, 120), vantade);
+    // macOS avkodar inte AVI. Där visas filmens första bild som den är.
+    if cfg!(windows) {
+        kontrollera(visa("a.avi", FILM_AVI, 900), (160, 120), vantade);
+    }
     let staende = visa("a.mov", FILM_STAENDE, 900);
     kontrollera(staende, (120, 160), [BLATT, ROTT, VITT, GRONT]);
 }
 
 #[test]
-fn film_med_jpeg_visas_utan_media_foundation() {
+fn film_med_jpeg_visas_utan_avkodare() {
     let bild = visa("a.avi", FILM_AVI, 900).unwrap();
     assert!(bild.starts_with(b"\xFF\xD8\xFF") || bild.starts_with(b"BM"));
 }

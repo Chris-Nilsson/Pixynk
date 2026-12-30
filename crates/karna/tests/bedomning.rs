@@ -53,7 +53,7 @@ fn jamfor_fil(sokvag: &str, a: (&[u8], u64), b: (&[u8], u64)) -> Jamford {
 
 fn exiftool() -> Exiftool {
     let mapp = std::env::var_os("BILDSYNK_EXIFTOOL").expect("BILDSYNK_EXIFTOOL saknas");
-    Exiftool::i(Path::new(&mapp)).expect("exiftool.exe saknas i BILDSYNK_EXIFTOOL")
+    Exiftool::i(Path::new(&mapp)).expect("ExifTool saknas i BILDSYNK_EXIFTOOL")
 }
 
 /// De elva SNC-bilderna: ogiltigt fotodatum och år 2084 på A, giltigt på B.
@@ -61,7 +61,7 @@ fn exiftool() -> Exiftool {
 fn testfall_1_snc_bilderna() {
     let (a, b) = (Testmapp::ny(), Testmapp::ny());
     for nummer in 19385..=19395 {
-        let fil = format!("2006\\2006-07-28_30\\SNC{nummer}.JPG");
+        let fil = format!("2006/2006-07-28_30/SNC{nummer}.JPG");
         a.skriv(&fil, &med_fotodatum(BILD_1, OGILTIGT), AR_2084);
         b.skriv(&fil, &med_fotodatum(BILD_1, RATT), AR_2025);
     }
@@ -161,7 +161,7 @@ fn hel_bild_foreslas_framfor_trasig() {
 fn mappens_datum_vags_in() {
     let ratt = med_fotodatum(BILD_1, RATT);
     let annat = med_fotodatum(BILD_1, "2011:03:01 12:00:00");
-    let i_mappen = "2006-07-28_30 Resa\\bild.jpg";
+    let i_mappen = "2006-07-28_30 Resa/bild.jpg";
     let j = jamfor_fil(i_mappen, (&annat, AR_2010), (&ratt, AR_2025));
     assert!(matches!(
         j.bedomning.varningar[..],
@@ -171,7 +171,7 @@ fn mappens_datum_vags_in() {
         j.bedomning.forslag,
         Forslag::Bast(Sida::B, Skal::FotodatumStammerMedMapp)
     );
-    let j = jamfor_fil("Resa\\bild.jpg", (&annat, AR_2010), (&ratt, AR_2025));
+    let j = jamfor_fil("Resa/bild.jpg", (&annat, AR_2010), (&ratt, AR_2025));
     assert_eq!(
         j.bedomning.forslag,
         Forslag::KanInteAvgoras(Osakert::OlikaFotodatum)
@@ -189,14 +189,14 @@ fn testfall_5_raw() {
     let (data_1, data_2) = (&[7u8; 64][..], &[9u8; 64][..]);
     for (namn, fel, ratt, annan) in [
         (
-            "2006-07-28\\bild.nef",
+            "2006-07-28/bild.nef",
             tiff_raw(OGILTIGT, data_1),
             tiff_raw(RATT, data_1),
             tiff_raw(RATT, data_2),
         ),
         // CRW lagrar datumet som ett tal, så det kan bara saknas eller vara fel.
         (
-            "2006-07-28\\bild.CRW",
+            "2006-07-28/bild.CRW",
             crw(0, data_1),
             crw(1_154_109_600, data_1),
             crw(1_154_109_600, data_2),
@@ -294,15 +294,15 @@ fn manga_filer_pa_bara_en_sida_samlas_per_mapp() {
     let (a, b) = (Testmapp::ny(), Testmapp::ny());
     b.mapp("2010");
     for i in 0..6 {
-        a.skriv(&format!("2010\\Fest\\a{i}.jpg"), BILD_1, AR_2010);
-        a.skriv(&format!("2010\\Fest\\Mer\\b{i}.jpg"), BILD_1, AR_2010);
-        a.skriv(&format!("2010\\få{i}.jpg"), BILD_1, AR_2010);
+        a.skriv(&format!("2010/Fest/a{i}.jpg"), BILD_1, AR_2010);
+        a.skriv(&format!("2010/Fest/Mer/b{i}.jpg"), BILD_1, AR_2010);
+        a.skriv(&format!("2010/få{i}.jpg"), BILD_1, AR_2010);
     }
     for i in 0..10 {
         b.skriv(&format!("lös{i}.jpg"), BILD_2, AR_2010);
     }
     // En mapp som saknas helt syns även med en enda fil.
-    a.skriv("Liten\\c.jpg", BILD_1, AR_2010);
+    a.skriv("Liten/c.jpg", BILD_1, AR_2010);
     let r = kor(&a, &b, None);
     let samlingar: Vec<_> = r
         .samlingar
@@ -312,7 +312,7 @@ fn manga_filer_pa_bara_en_sida_samlas_per_mapp() {
     assert_eq!(
         samlingar,
         [
-            (Sida::A, PathBuf::from("2010\\Fest"), 12, true),
+            (Sida::A, PathBuf::from("2010/Fest"), 12, true),
             (Sida::A, PathBuf::from("Liten"), 1, true),
             (Sida::B, PathBuf::new(), 10, false),
         ]

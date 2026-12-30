@@ -1,4 +1,4 @@
-//! Diskar och nätverksenheter som har en bokstav.
+//! Diskar och nätverksenheter som är anslutna.
 
 pub use crate::system::{delningar, enheter};
 
@@ -12,10 +12,14 @@ pub enum Enhetstyp {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Enhet {
+    #[cfg(windows)]
     pub bokstav: char,
+    /// Mappen där disken är ansluten.
+    #[cfg(not(windows))]
+    pub rot: std::path::PathBuf,
     /// Diskens namn. Tomt om det saknas eller inte går att läsa.
     pub namn: String,
     pub typ: Enhetstyp,
-    /// Volymens serienummer. Saknas för nätverksenheter och tomma läsare.
+    /// Diskens nummer. Saknas i Windows för nätverksenheter och tomma läsare.
     pub volym: Option<u32>,
 }

@@ -3,12 +3,14 @@
 //! Kärnan läser bara. Funktioner som skriver, flyttar, döper om eller raderar
 //! är spärrade i `clippy.toml`, och kontrollen stoppar bygget.
 
-#[cfg(not(windows))]
-compile_error!("Kärnan kräver Windows. En annan plattform behöver en egen system.rs.");
+#[cfg(not(any(windows, target_os = "macos")))]
+compile_error!("En ny plattform behöver en egen system.rs och avkodning.rs.");
 
 pub mod analys;
+#[cfg_attr(target_os = "macos", path = "avkodning_mac.rs")]
 mod avkodning;
 pub mod bild;
+mod bmp;
 pub mod compare;
 pub mod datum;
 pub mod exiftool;
@@ -18,6 +20,7 @@ pub mod judge;
 pub mod kalla;
 pub mod plan;
 pub mod scan;
+#[cfg_attr(target_os = "macos", path = "system_mac.rs")]
 mod system;
 pub mod text;
 pub mod urval;

@@ -7,6 +7,7 @@
 #![allow(clippy::disallowed_methods)]
 
 use std::io::{self, Read, Write};
+#[cfg(windows)]
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -17,10 +18,19 @@ use crate::kalla::Lasfel;
 use crate::skriv;
 use crate::text::Text;
 
+#[cfg(windows)]
 const UTAN_FONSTER: u32 = 0x0800_0000;
 
 /// SHA-256 för ingenting alls: ExifTool hittade ingen bilddata.
 const TOM: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
+#[cfg(windows)]
+const PROGRAM: &str = "exiftool.exe";
+/// På Mac är ExifTool ett skript, som körs med den Perl som ingår i macOS.
+#[cfg(target_os = "macos")]
+const PROGRAM: &str = "exiftool";
+#[cfg(target_os = "macos")]
+const PERL: &str = "/usr/bin/perl";
 
 type Argument = &'static [&'static str];
 
@@ -101,22 +111,28 @@ pub struct Exiftool {
 }
 
 impl Exiftool {
-    /// `mapp` innehåller `exiftool.exe` och följer med appen.
+    /// `mapp` innehåller ExifTool och följer med appen.
     pub fn i(mapp: &Path) -> Option<Self> {
-        let program = mapp.join("exiftool.exe");
+        let program = mapp.join(PROGRAM);
         program.is_file().then_some(Self { program })
     }
 
     fn starta(&self, argument: Argument) -> io::Result<Child> {
-        let mut kommando = Command::new(&self.program);
+        #[cfg(windows)]
+        let (program, skript) = (&self.program, None::<&Path>);
+        #[cfg(target_os = "macos")]
+        let (program, skript) = (Path::new(PERL), Some(&self.program));
+        let mut kommando = Command::new(program);
         kommando
+            .args(skript)
             .args(argument)
             // Miljön kan annars styra vilken kod som körs.
             .env_clear()
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .creation_flags(UTAN_FONSTER);
+            .stderr(Stdio::null());
+        #[cfg(windows)]
+        kommando.creation_flags(UTAN_FONSTER);
         if let Some(mapp) = self.program.parent() {
             kommando.current_dir(mapp);
         }

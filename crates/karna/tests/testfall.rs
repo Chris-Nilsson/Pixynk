@@ -100,7 +100,7 @@ fn testfall_2_en_fil_jamfors_bara_pa_sin_egen_plats() {
     let platser = |filer: &[Fil]| {
         sokvagar(filer)
             .iter()
-            .map(|p| p.display().to_string())
+            .map(|p| p.display().to_string().replace('/', "\\"))
             .collect::<Vec<_>>()
     };
     assert_eq!(
@@ -142,7 +142,7 @@ fn tomma_mappar_som_saknas_pa_en_sida_visas() {
     let platser = |mappar: &[PathBuf]| {
         mappar
             .iter()
-            .map(|p| p.display().to_string())
+            .map(|p| p.display().to_string().replace('/', "\\"))
             .collect::<Vec<_>>()
     };
     assert_eq!(
@@ -437,7 +437,7 @@ fn bortvald_mapp_lases_inte() {
     a.skriv("Privat/@eaDir/skrap", b"x", AR_2010);
     b.mapp("2010");
     let r = kor_urval(&a, &b, &[("privat", false)]);
-    assert_eq!(sokvagar(&r.bara_pa_a), [Path::new("2010\\kvar.jpg")]);
+    assert_eq!(sokvagar(&r.bara_pa_a), [Path::new("2010/kvar.jpg")]);
     assert_eq!((r.a.antal, r.a.bortvalda, r.b.bortvalda), (1, 1, 0));
     assert!(r.a.dolda.is_empty());
 }
@@ -449,5 +449,5 @@ fn vald_mapp_i_en_bortvald() {
     a.skriv("2010/bort.jpg", BILD_1, AR_2010);
     a.skriv("2010/Fest/kvar.jpg", BILD_2, AR_2010);
     let r = kor_urval(&a, &b, &[("", false), ("2010\\fest", true)]);
-    assert_eq!(sokvagar(&r.bara_pa_a), [Path::new("2010\\Fest\\kvar.jpg")]);
+    assert_eq!(sokvagar(&r.bara_pa_a), [Path::new("2010/Fest/kvar.jpg")]);
 }

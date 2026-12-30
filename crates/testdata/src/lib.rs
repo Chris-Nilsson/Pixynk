@@ -9,7 +9,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{Cursor, Read};
-use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -192,6 +191,11 @@ pub fn crw(sekunder: u32, bilddata: &[u8]) -> Vec<u8> {
     ut
 }
 
+/// Testerna får skriva `\\` mellan delarna, som i Windows.
+fn sokvag_i(sokvag: &str) -> PathBuf {
+    sokvag.split(['\\', '/']).collect()
+}
+
 /// En tillfällig mapp som tas bort när testet är klart.
 pub struct Testmapp {
     rot: PathBuf,
@@ -220,7 +224,7 @@ impl Testmapp {
 
     /// Skapar en fil. `sekunder` är ändringstiden räknad från 1970.
     pub fn skriv(&self, sokvag: &str, data: &[u8], sekunder: u64) -> &Self {
-        let mal = self.rot.join(sokvag);
+        let mal = self.rot.join(sokvag_i(sokvag));
         fs::create_dir_all(mal.parent().unwrap()).unwrap();
         fs::write(&mal, data).unwrap();
         let tid = UNIX_EPOCH + Duration::from_secs(sekunder);
@@ -232,29 +236,43 @@ impl Testmapp {
     /// Håller en fil låst så länge svaret finns, som ett program som har den
     /// öppen.
     pub fn las_fast(&self, sokvag: &str) -> File {
-        File::options()
-            .read(true)
-            .share_mode(0)
-            .open(self.rot.join(sokvag))
-            .unwrap()
+        let plats = self.rot.join(sokvag_i(sokvag));
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            let mut val = File::options();
+            val.read(true).share_mode(0).open(plats).unwrap()
+        }
+        // Mac låser inte filer. Där får filen i stället inte läsas.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let fil = File::open(&plats).unwrap();
+            fs::set_permissions(plats, fs::Permissions::from_mode(0o000)).unwrap();
+            fil
+        }
     }
 
     /// En länk till en annan mapp. Kräver utvecklarläge eller administratör.
     pub fn lank(&self, sokvag: &str, till: &Path) -> std::io::Result<()> {
-        std::os::windows::fs::symlink_dir(till, self.rot.join(sokvag))
+        #[cfg(unix)]
+        use std::os::unix::fs::symlink as lank;
+        #[cfg(windows)]
+        use std::os::windows::fs::symlink_dir as lank;
+        lank(till, self.rot.join(sokvag_i(sokvag)))
     }
 
     /// Tar bort en tom mapp.
     pub fn ta_bort_mapp(&self, sokvag: &str) {
-        fs::remove_dir(self.rot.join(sokvag)).unwrap();
+        fs::remove_dir(self.rot.join(sokvag_i(sokvag))).unwrap();
     }
 
     pub fn ta_bort(&self, sokvag: &str) {
-        fs::remove_file(self.rot.join(sokvag)).unwrap();
+        fs::remove_file(self.rot.join(sokvag_i(sokvag))).unwrap();
     }
 
     pub fn mapp(&self, sokvag: &str) -> PathBuf {
-        let mapp = self.rot.join(sokvag);
+        let mapp = self.rot.join(sokvag_i(sokvag));
         fs::create_dir_all(&mapp).unwrap();
         mapp
     }

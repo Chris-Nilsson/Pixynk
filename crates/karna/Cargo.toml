@@ -10,6 +10,8 @@ license.workspace = true
 [dependencies]
 kamadak-exif = { version = "=0.6.2", default-features = false }
 serde = { version = "1", features = ["derive"] }
+
+[target.'cfg(windows)'.dependencies]
 # Samma version som Tauri redan använder. Behövs för gränssnitten i Windows som
 # avkodar bilder och film.
 windows = { version = "=0.62.2", features = [
@@ -35,6 +37,11 @@ windows-sys = { version = "=0.101.0", features = [
     "Win32_UI_Shell",
     "Win32_UI_Shell_Common",
 ] }
+
+# Samma versioner som Tauri redan använder på Mac.
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "=0.2.191"
+objc2 = "=0.6.5"
 
 [dev-dependencies]
 testdata = { path = "../testdata" }
