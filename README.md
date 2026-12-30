@@ -38,7 +38,7 @@ The app is in Swedish and English, and follows the language you pick in the app.
 
 Pixynk is built by GitHub Actions. Unzip the whole `Pixynk <version>` folder.
 `pixynk.exe` sits next to `exiftool`, needed for RAW files, and `rclone`, which
-does the copying. The licenses are in the `Licenser` folder.
+does the copying. The licenses are in the `Licenses` folder.
 
 The app is not signed, so Windows SmartScreen may warn the first time.
 
@@ -72,4 +72,4 @@ Node.js or npm. The source code and comments are in Swedish.
 
 MIT, see [LICENSE](LICENSE). The licenses for the Rust libraries, rclone and
 its Go modules, ExifTool and Strawberry Perl ship with the app in the
-`Licenser` folder. Pixynk was called Bildsynk before version 1.0.
+`Licenses` folder. Pixynk was called Bildsynk before version 1.0.

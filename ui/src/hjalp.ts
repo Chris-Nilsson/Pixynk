@@ -298,7 +298,7 @@ const TEXT: Block[] = [
   { h: ["Om Pixynk", "About Pixynk"] },
   {
     p: [
-      "Pixynk är fri programvara under MIT-licensen, © 2026 Christian Nilsson. Tidigare hette appen Bildsynk. Med appen följer rclone, som kopierar filerna, och ExifTool av Phil Harvey, som läser RAW-filer. Licenstexterna för dem och för alla bibliotek som ingår ligger i mappen Licenser bredvid appen.",
+      "Pixynk är fri programvara under MIT-licensen, © 2026 Christian Nilsson. Tidigare hette appen Bildsynk. Med appen följer rclone, som kopierar filerna, och ExifTool av Phil Harvey, som läser RAW-filer. Licenstexterna för dem och för alla bibliotek som ingår ligger i mappen Licenses bredvid appen.",
       "Pixynk is free software under the MIT license, © 2026 Christian Nilsson. The app used to be called Bildsynk. It comes with rclone, which copies the files, and ExifTool by Phil Harvey, which reads RAW files. The license texts for them and for all included libraries are in the Licenses folder next to the app.",
     ],
   },

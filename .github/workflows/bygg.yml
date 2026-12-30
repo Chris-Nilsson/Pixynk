@@ -132,15 +132,15 @@ jobs:
 
       - name: Lägg licenserna bredvid appen
         run: |
-          $mapp = New-Item -ItemType Directory "$env:BILDSYNK_APP\Licenser"
+          $mapp = New-Item -ItemType Directory "$env:BILDSYNK_APP\Licenses"
           Copy-Item LICENSE "$mapp\Pixynk.txt"
-          python verktyg/licenser.py "$mapp\Rust-bibliotek.txt"
+          python verktyg/licenser.py "$mapp\Rust-libraries.txt"
           if ($LASTEXITCODE) { exit 1 }
           Copy-Item crates/kopiera/rclone-licens.txt "$mapp\rclone.txt"
-          Copy-Item crates/kopiera/rclone-bibliotek.txt "$mapp\rclone-bibliotek.txt"
+          Copy-Item crates/kopiera/rclone-bibliotek.txt "$mapp\rclone-libraries.txt"
           Copy-Item "$env:BILDSYNK_APP\exiftool\exiftool_files\LICENSE" "$mapp\ExifTool.txt"
           Copy-Item "$env:BILDSYNK_APP\exiftool\exiftool_files\Licenses_Strawberry_Perl.zip" "$mapp\Strawberry-Perl.zip"
-          Copy-Item verktyg/LASMIG.txt "$mapp\LÄS MIG.txt"
+          Copy-Item verktyg/LASMIG.txt "$mapp\README.txt"
 
       - name: Provkör appen
         run: ./verktyg/prova_appen.ps1 -App "$env:BILDSYNK_APP\pixynk.exe"
