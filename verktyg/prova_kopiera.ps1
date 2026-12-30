@@ -154,6 +154,6 @@ $anslutningar = @(Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 51
 auditpol /set /subcategory:$granskning /success:disable /failure:disable | Out-Null
 
 if (-not ($anslutningar -like 'curl.exe -> *')) { throw 'Loggningen av anslutningar fungerade inte' }
-$otillatna = @($anslutningar | Where-Object { $_ -match '^(rclone|bildsynk)\.exe ' })
-Write-Host "Anslutningar från appen och rclone: $($otillatna.Count)"
+$otillatna = @($anslutningar | Where-Object { $_ -match '^(rclone|pixynk|msedgewebview2)\.exe ' })
+Write-Host "Anslutningar från appen, WebView2 och rclone: $($otillatna.Count)"
 if ($otillatna) { $otillatna | Write-Host; throw 'Appen anslöt till en annan dator' }
