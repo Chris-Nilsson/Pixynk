@@ -1643,6 +1643,7 @@ name = "kopiera"
 version = "1.0.1"
 dependencies = [
  "karna",
+ "libc",
  "serde",
  "serde_json",
  "testdata",

@@ -8,7 +8,6 @@
 
 use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader, Write};
-use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
@@ -17,9 +16,18 @@ use karna::skriv;
 use karna::text::Text;
 use serde_json::Value;
 
+#[cfg(windows)]
 const UTAN_FONSTER: u32 = 0x0800_0000;
 
-/// SHA-256 för rclone.exe 1.76.1. Något annat program startas aldrig.
+#[cfg(windows)]
+const PROGRAM: &str = "rclone.exe";
+#[cfg(target_os = "macos")]
+const PROGRAM: &str = "rclone";
+
+/// SHA-256 för rclone 1.76.1. Något annat program startas aldrig.
+#[cfg(target_os = "macos")]
+const SUMMA: &str = "51a57a38e5f45fab1ab3e0b90f97674b3d66180719bc89018ace9b99d78761f5";
+#[cfg(windows)]
 const SUMMA: &str = "a85e45ea173c71fba29698c784a2af6173a3baafc522e67b409c3de6c4ad80c7";
 
 const FASTA: &[&str] = &[
@@ -39,6 +47,10 @@ const FASTA: &[&str] = &[
     // En fil i taget, så att ett avbrott berör högst en.
     "--transfers=1",
     "--no-update-dir-modtime",
+    // Annars delar kopian plats på disken med originalet, och är ingen egen
+    // kopia. Det gäller bara Mac.
+    #[cfg(not(windows))]
+    "--local-no-clone",
 ];
 
 pub struct Rclone {
@@ -90,16 +102,16 @@ impl Drop for Korning {
 }
 
 impl Rclone {
-    /// `mapp` innehåller `rclone.exe` och följer med programmet.
+    /// `mapp` innehåller rclone och följer med programmet.
     pub fn i(mapp: &Path) -> Result<Self, Text> {
-        let program = mapp.join("rclone.exe");
+        let program = mapp.join(PROGRAM);
         let fil = std::fs::File::open(&program)
-            .map_err(|_| Text::ny("rclone.exe saknas", "rclone.exe is missing"))?;
+            .map_err(|_| Text::ny("Rclone saknas", "Rclone is missing"))?;
         match filsumma(fil, &|| true) {
             Ok(summa) if summa_som_text(&summa) == SUMMA => Ok(Self { program }),
             _ => Err(Text::ny(
-                "rclone.exe är inte den version som programmet är byggt för",
-                "rclone.exe is not the version this program was built for",
+                "Rclone är inte den version som programmet är byggt för",
+                "Rclone is not the version this program was built for",
             )),
         }
     }
@@ -123,12 +135,13 @@ impl Rclone {
             .env_clear()
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .creation_flags(UTAN_FONSTER);
+            .stderr(Stdio::piped());
+        #[cfg(windows)]
+        std::os::windows::process::CommandExt::creation_flags(&mut kommando, UTAN_FONSTER);
         if prov {
             kommando.arg("--dry-run");
         }
-        for namn in ["SystemRoot", "TEMP", "TMP"] {
+        for namn in ["SystemRoot", "TEMP", "TMP", "TMPDIR"] {
             if let Some(varde) = std::env::var_os(namn) {
                 kommando.env(namn, varde);
             }

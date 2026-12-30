@@ -10,6 +10,8 @@
 mod angra;
 mod disk;
 mod flytta;
+#[cfg(not(windows))]
+mod flytta_mac;
 mod kontroll;
 mod kopiering;
 mod korgfiler;

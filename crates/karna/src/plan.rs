@@ -3,6 +3,8 @@
 //! Jämförelsen gör planen och kopieringen utför den. Här finns bara
 //! uppgifterna, inget som ändrar en fil.
 
+use std::path::MAIN_SEPARATOR;
+
 use serde::{Deserialize, Serialize};
 
 use crate::text::Text;
@@ -42,7 +44,8 @@ impl Till {
 /// filer som ska skapas där.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Planpost {
-    /// Sökvägen räknat från den jämförda mappen, med `\` mellan delarna.
+    /// Sökvägen räknat från den jämförda mappen, med `\` mellan delarna i
+    /// Windows och `/` på Mac.
     pub sokvag: String,
     pub till: Till,
     /// Filen som kopieras, som den såg ut i jämförelsen.
@@ -69,19 +72,23 @@ pub fn halvfardig(namn: &str) -> Option<&str> {
     ar_nummer.then_some(fil)
 }
 
+/// Tecknet som skiljer mappar åt i det andra systemet. Det nekas i ett namn.
+const FEL_SKILJE: char = if cfg!(windows) { '/' } else { '\\' };
+
 /// Bara vanliga namn. Rclone skriver om vissa ovanliga tecken, och då skulle
 /// fel fil kunna kopieras. Hellre stopp än en gissning.
 pub fn kontrollera_namn(sokvag: &str) -> Result<(), Text> {
     let tecken_ok = |t: char| {
         !(t.is_control()
-            || r#"/:*?"<>|‛"#.contains(t)
+            || t == FEL_SKILJE
+            || r#":*?"<>|‛"#.contains(t)
             || ('\u{2400}'..='\u{243F}').contains(&t)
             || ('\u{FF00}'..='\u{FFEF}').contains(&t)
             || t == char::REPLACEMENT_CHARACTER)
     };
     let del_ok =
         |del: &str| !del.is_empty() && !del.ends_with(['.', ' ']) && del.chars().all(tecken_ok);
-    if sokvag.split('\\').all(del_ok) {
+    if sokvag.split(MAIN_SEPARATOR).all(del_ok) {
         Ok(())
     } else {
         Err(Text::ny(

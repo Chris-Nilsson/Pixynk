@@ -7,7 +7,6 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
-use std::os::windows::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use karna::filter::{alltid_dold, ny_papperskorg, KORGNAMN, UNDANLAGT};
@@ -15,6 +14,7 @@ use karna::kalla::{namnnyckel, Diskkalla, Kalla, Lasfel, Overlapp, Tid, Typ};
 use karna::plan::{halvfardig, Filuppgift, Plan, Till};
 use karna::skriv;
 use karna::text::Text;
+use karna::volym::tider;
 use serde::Serialize;
 
 use crate::disk::pa_natverket;
@@ -465,11 +465,12 @@ impl Papperskorg {
                 if info.is_dir() {
                     kvar.push(plats);
                 } else {
+                    let [andrad, skapad] = tider(&info);
                     filer.push(Fil {
                         plats,
-                        storlek: info.file_size(),
-                        andrad: info.last_write_time(),
-                        skapad: info.creation_time(),
+                        storlek: info.len(),
+                        andrad: andrad.0,
+                        skapad: skapad.0,
                     });
                 }
             }

@@ -196,6 +196,53 @@ fn sokvag_i(sokvag: &str) -> PathBuf {
     sokvag.split(['\\', '/']).collect()
 }
 
+/// En sökväg som systemet skriver den, från en som är skriven med `\\`.
+pub fn nativ(sokvag: &str) -> String {
+    sokvag.replace('\\', std::path::MAIN_SEPARATOR_STR)
+}
+
+/// En fil som är låst så länge den här finns.
+pub struct Last {
+    #[cfg(windows)]
+    _fil: File,
+    #[cfg(unix)]
+    plats: PathBuf,
+}
+
+#[cfg(unix)]
+impl Last {
+    fn stall_in(&self, rattighet: u32, flagga: &str) {
+        use std::os::unix::fs::PermissionsExt;
+        let ratt = || {
+            fs::set_permissions(&self.plats, fs::Permissions::from_mode(rattighet)).unwrap();
+        };
+        let flaggor = || {
+            let mut kommando = std::process::Command::new("/usr/bin/chflags");
+            assert!(kommando
+                .arg(flagga)
+                .arg(&self.plats)
+                .status()
+                .unwrap()
+                .success());
+        };
+        // En låst fil går inte att ändra rättigheter på.
+        if flagga == "uchg" {
+            ratt();
+            flaggor();
+        } else {
+            flaggor();
+            ratt();
+        }
+    }
+}
+
+#[cfg(unix)]
+impl Drop for Last {
+    fn drop(&mut self) {
+        self.stall_in(0o644, "nouchg");
+    }
+}
+
 /// En tillfällig mapp som tas bort när testet är klart.
 pub struct Testmapp {
     rot: PathBuf,
@@ -235,21 +282,23 @@ impl Testmapp {
 
     /// Håller en fil låst så länge svaret finns, som ett program som har den
     /// öppen.
-    pub fn las_fast(&self, sokvag: &str) -> File {
+    pub fn las_fast(&self, sokvag: &str) -> Last {
         let plats = self.rot.join(sokvag_i(sokvag));
         #[cfg(windows)]
         {
             use std::os::windows::fs::OpenOptionsExt;
             let mut val = File::options();
-            val.read(true).share_mode(0).open(plats).unwrap()
+            Last {
+                _fil: val.read(true).share_mode(0).open(plats).unwrap(),
+            }
         }
-        // Mac låser inte filer. Där får filen i stället inte läsas.
+        // Mac låser inte öppna filer. Där får filen i stället varken läsas,
+        // ändras eller flyttas.
         #[cfg(unix)]
         {
-            use std::os::unix::fs::PermissionsExt;
-            let fil = File::open(&plats).unwrap();
-            fs::set_permissions(plats, fs::Permissions::from_mode(0o000)).unwrap();
-            fil
+            let last = Last { plats };
+            last.stall_in(0o000, "uchg");
+            last
         }
     }
 

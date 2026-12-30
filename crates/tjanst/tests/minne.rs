@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use karna::plan::{Filuppgift, Planpost, Till};
-use testdata::{Testmapp, AR_2010, AR_2025};
+use testdata::{nativ, Testmapp, AR_2010, AR_2025};
 use tjanst::korning::{kor, Styrning, Utfall};
 use tjanst::lager::Lager;
 use tjanst::minne::Kanda;
@@ -62,17 +62,17 @@ impl Prov {
 #[test]
 fn en_fil_glomms_forst_nar_den_ar_borta_fran_bada_sidor() {
     let p = Prov::ny();
-    p.bada(r"Åre\A.jpg", "a");
+    p.bada("Åre/A.jpg", "a");
     p.a.skriv("ny.jpg", b"ny fil", AR_2010);
     p.a.skriv("skiljer.jpg", b"ett", AR_2010);
     p.b.skriv("skiljer.jpg", b"annat", AR_2025);
-    let filer = [r"åre\a.JPG", "ny.jpg", "skiljer.jpg"];
+    let filer = ["åre/a.JPG", "ny.jpg", "skiljer.jpg"];
     assert_eq!(p.jamfor(filer), [true, false, true]);
-    p.b.ta_bort(r"Åre\A.jpg");
+    p.b.ta_bort("Åre/A.jpg");
     for _ in 0..2 {
         assert_eq!(p.jamfor(filer), [true, false, true]);
     }
-    p.a.ta_bort(r"Åre\A.jpg");
+    p.a.ta_bort("Åre/A.jpg");
     assert_eq!(p.jamfor(filer), [false, false, true]);
     assert_eq!(p.kanda().antal(), 1);
 }
@@ -81,20 +81,20 @@ fn en_fil_glomms_forst_nar_den_ar_borta_fran_bada_sidor() {
 fn en_flyttad_fil_ar_kand_pa_sin_gamla_plats() {
     let p = Prov::ny();
     p.bada("bild.jpg", "samma bild");
-    let filer = ["bild.jpg", r"ny mapp\bild.jpg"];
+    let filer = ["bild.jpg", "ny mapp/bild.jpg"];
     assert_eq!(p.jamfor(filer), [true, false]);
     p.b.ta_bort("bild.jpg");
-    p.b.skriv(r"ny mapp\bild.jpg", b"samma bild", AR_2010);
+    p.b.skriv("ny mapp/bild.jpg", b"samma bild", AR_2010);
     assert_eq!(p.jamfor(filer), [true, false]);
 }
 
 #[test]
 fn bortvalda_och_dolda_filer_glomms_inte() {
     let mut p = Prov::ny();
-    p.bada(r"2010\a.jpg", "a");
-    p.bada(r"2011\b.jpg", "bb");
+    p.bada("2010/a.jpg", "a");
+    p.bada("2011/b.jpg", "bb");
     p.bada("c.psd", "ccc");
-    let filer = [r"2010\a.jpg", r"2011\b.jpg", "c.psd"];
+    let filer = ["2010/a.jpg", "2011/b.jpg", "c.psd"];
     assert_eq!(p.jamfor(filer), [true; 3]);
     // Mappen är inte med den här gången, och inte heller .psd.
     p.profil.par[0].urval.insert("2010".to_owned(), false);
@@ -102,7 +102,7 @@ fn bortvalda_och_dolda_filer_glomms_inte() {
     assert_eq!(p.jamfor(filer), [true; 3]);
     p.profil.par[0].urval.clear();
     p.profil.filter.pop();
-    p.a.ta_bort(r"2010\a.jpg");
+    p.a.ta_bort("2010/a.jpg");
     assert_eq!(p.jamfor(filer), [true; 3]);
 }
 
@@ -128,11 +128,11 @@ fn varje_par_av_mappar_har_sitt_eget_minne() {
         ersatter: None,
         mapp,
     };
-    let nya = [post(r"2010\Ö.jpg", false), post("Tom", true)];
+    let nya = [post(&nativ(r"2010\Ö.jpg"), false), post("Tom", true)];
     kanda.lagg(&p.lager(), &nya).unwrap();
     let kanda = p.kanda();
     assert_eq!(kanda.antal(), 2);
-    assert!(kanda.tillstand(Path::new(r"2010\ö.JPG")).is_some());
+    assert!(kanda.tillstand(Path::new("2010/ö.JPG")).is_some());
     assert!(["2010", "tom"].map(|m| kanda.har_mapp(Path::new(m))) == [true; 2]);
     assert!(!kanda.har_mapp(Path::new("")));
 }
@@ -141,19 +141,19 @@ fn varje_par_av_mappar_har_sitt_eget_minne() {
 fn tomma_mappar_och_tillstandet_ar_kvar_tills_de_ar_borta_pa_bada_sidor() {
     let p = Prov::ny();
     p.bada("a.jpg", "a");
-    p.a.mapp(r"Familj\Höst");
-    p.b.mapp(r"Familj\Höst");
+    p.a.mapp("Familj/Höst");
+    p.b.mapp("Familj/Höst");
     p.jamfor([]);
-    let host = Path::new(r"Familj\Höst");
+    let host = Path::new("Familj/Höst");
     assert!(p.kanda().har_mapp(host));
     let fore = p.kanda().tillstand(Path::new("a.jpg")).unwrap();
     // Ändras filen finns det gamla tillståndet kvar.
     p.a.skriv("a.jpg", b"ny", AR_2025);
-    p.b.ta_bort_mapp(r"Familj\Höst");
+    p.b.ta_bort_mapp("Familj/Höst");
     p.jamfor([]);
     assert!(p.kanda().har_mapp(host));
     assert_eq!(p.kanda().tillstand(Path::new("a.jpg")), Some(fore));
-    p.a.ta_bort_mapp(r"Familj\Höst");
+    p.a.ta_bort_mapp("Familj/Höst");
     p.jamfor([]);
     assert!(!p.kanda().har_mapp(host) && p.kanda().har_mapp(Path::new("Familj")));
 }
@@ -164,8 +164,8 @@ fn minnet_fran_0_12_2_foljer_med() {
     let namn = p.kanda().namn().to_owned();
     let gammalt = "bildsynk 1\n2010\\a.jpg\nb.jpg\n".as_bytes();
     p.app
-        .skriv(&format!(r"se.bildsynk.app\{namn}"), gammalt, AR_2025);
+        .skriv(&format!("se.bildsynk.app/{namn}"), gammalt, AR_2025);
     let kanda = p.kanda();
-    let fil = Path::new(r"2010\A.jpg");
+    let fil = Path::new("2010/A.jpg");
     assert!(kanda.antal() == 2 && kanda.har(fil) && kanda.tillstand(fil).is_none());
 }

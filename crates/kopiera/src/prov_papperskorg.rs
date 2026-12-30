@@ -13,7 +13,7 @@ use karna::filter::{ny_papperskorg, KORGNAMN, UNDANLAGT};
 static KORG: std::sync::LazyLock<&str> = std::sync::LazyLock::new(ny_papperskorg);
 use karna::kalla::Diskkalla;
 use karna::plan::{Plan, Till};
-use testdata::{AR_2010, AR_2025};
+use testdata::{nativ, AR_2010, AR_2025};
 
 use crate::korgfiler::Orsak;
 use crate::prov::{allt_klart, natverk, undanlagd, Prov, DELNINGEN};
@@ -115,7 +115,10 @@ impl Prov {
 }
 
 pub fn villkor() -> Villkor {
+    // Provmapparna kan själva ligga på en NAS, när proven körs på en sådan.
+    let pa_nas = crate::disk::pa_natverket(&std::env::temp_dir()) == Ok(true);
     Villkor {
+        natverk: [pa_nas; 2],
         valda: ["Källa".to_owned(), "Mål".to_owned()],
         ..Villkor::default()
     }
@@ -148,7 +151,7 @@ fn en_fil_flyttas_dit_och_tillbaka() {
     let plats = flyttad(&rapport, 0);
     assert_eq!(
         plats,
-        p.rot(*KORG).join(&rapport.tid).join(r"2010\Öland\a.jpg")
+        p.rot(*KORG).join(&rapport.tid).join("2010/Öland/a.jpg")
     );
     assert_eq!(fs::read(&plats).unwrap(), b"aa");
     assert!(p.las(r"Mål\2010\Öland\a.jpg").is_none());
@@ -159,7 +162,7 @@ fn en_fil_flyttas_dit_och_tillbaka() {
         panic!("{korg:?}");
     };
     assert_eq!((post.till, post.orsak), (Till::Malet, Orsak::Vald));
-    assert_eq!(post.sokvag, r"2010\Öland\a.jpg");
+    assert_eq!(post.sokvag, nativ(r"2010\Öland\a.jpg"));
     assert_eq!(post.flyttad.as_deref(), Some(&*rapport.tid));
     assert_eq!((post.storlek, korg.andra), (2, 0));
     assert!(post.skapad.is_some());
@@ -173,7 +176,8 @@ fn en_fil_flyttas_dit_och_tillbaka() {
     assert!(p.korg().poster.is_empty() && p.rot(*KORG).is_dir());
     assert_eq!(p.historik(), 0);
     let kvar = fs::read_dir(p.rot(*KORG)).unwrap().count();
-    assert_eq!(kvar, 3, "Historik, desktop.ini och ikonen");
+    // Historik, och i Windows även desktop.ini och ikonen.
+    assert_eq!(kvar, if cfg!(windows) { 3 } else { 1 });
 }
 
 #[test]
@@ -198,6 +202,70 @@ fn en_upptagen_plats_skrivs_aldrig_over() {
     assert_eq!(p.las(r"Mål\b.jpg").unwrap(), b"b");
 }
 
+/// Två som flyttar till samma plats samtidigt: precis en lyckas, och den andra
+/// filen ligger orörd kvar.
+#[test]
+fn tavlande_flyttar_forlorar_inget() {
+    let p = Prov::ny();
+    let mal = Diskkalla::ny(&p.rot("Mål")).unwrap();
+    for varv in 0..200 {
+        let filer = ["a", "b"].map(|namn| format!("{namn}{varv}"));
+        for fil in &filer {
+            p.mapp.skriv(&format!("Mål/{fil}"), fil.as_bytes(), AR_2010);
+        }
+        let ny = format!("ny{varv}");
+        let start = std::sync::Barrier::new(2);
+        let svar = std::thread::scope(|tradar| {
+            let flyttar = filer.each_ref().map(|fil| {
+                let (mal, ny, start) = (&mal, &ny, &start);
+                tradar.spawn(move || {
+                    start.wait();
+                    flytta::fil(mal, Path::new(fil), mal, Path::new(ny)).is_ok()
+                })
+            });
+            flyttar.map(|flytt| flytt.join().unwrap())
+        });
+        assert_eq!(
+            svar.iter().filter(|&&klar| klar).count(),
+            1,
+            "{varv}: {svar:?}"
+        );
+        let (vann, kvar) = if svar[0] { (0, 1) } else { (1, 0) };
+        let las = |fil: &str| p.las(&format!("Mål/{fil}"));
+        assert_eq!(las(&ny).unwrap(), filer[vann].as_bytes());
+        assert_eq!(las(&filer[kvar]).unwrap(), filer[kvar].as_bytes());
+        assert_eq!(las(&filer[vann]), None);
+    }
+}
+
+/// Metoden för diskar där macOS inte själv kan låta bli att skriva över.
+#[cfg(not(windows))]
+#[test]
+fn en_tagen_plats_skrivs_aldrig_over_pa_mac() {
+    use crate::flytta_mac::med_tagen_plats;
+    let p = Prov::ny();
+    p.mapp
+        .skriv("Mål/a", b"a", AR_2010)
+        .skriv("Mål/b", b"b", AR_2010)
+        .skriv("Mål/tom", b"", AR_2010);
+    let rot = |namn: &str| p.rot("Mål").join(namn);
+    for upptagen in ["b", "tom"] {
+        let fel = med_tagen_plats(&rot("a"), &rot(upptagen)).unwrap_err();
+        assert_eq!(fel.kind(), std::io::ErrorKind::AlreadyExists);
+    }
+    assert_eq!(p.las("Mål/a").unwrap(), b"a");
+    assert_eq!(p.las("Mål/b").unwrap(), b"b");
+    // En mapp går inte att flytta så. Då tas den egna tomma filen bort.
+    p.mapp.mapp("Mål/m");
+    assert!(med_tagen_plats(&rot("m"), &rot("ny")).is_err());
+    assert!(p.las("Mål/ny").is_none() && rot("m").is_dir());
+    med_tagen_plats(&rot("a"), &rot("c")).unwrap();
+    assert_eq!(
+        (p.las("Mål/a"), p.las("Mål/c")),
+        (None, Some(b"a".to_vec()))
+    );
+}
+
 #[test]
 fn en_fil_som_inte_gar_att_flytta_stoppar_inte_resten() {
     let p = Prov::ny();
@@ -218,7 +286,11 @@ fn en_fil_som_inte_gar_att_flytta_stoppar_inte_resten() {
     assert!(felet(&rapport, 0).contains("har ändrats"));
     assert!(felet(&rapport, 1).contains("finns inte längre"));
     assert!(
-        felet(&rapport, 2).contains("annat program"),
+        felet(&rapport, 2).contains(if cfg!(windows) {
+            "annat program"
+        } else {
+            "kunde inte flyttas"
+        }),
         "{}",
         felet(&rapport, 2)
     );
@@ -309,10 +381,10 @@ fn bara_valda_filer_raderas() {
         .skriv(r"Källa\m\a.jpg", b"kalla", AR_2010);
     p.slang(Till::Malet, &[r"m\a.jpg", r"m\b.jpg"]).unwrap();
     let korg = p.korg();
-    assert_eq!(korg.poster[0].sokvag, r"m\a.jpg");
+    assert_eq!(korg.poster[0].sokvag, nativ(r"m\a.jpg"));
     let mut vantat = p.filer();
     let tid = korg.poster[0].flyttad.clone().unwrap();
-    vantat.remove(&Path::new(*KORG).join(&tid).join(r"m\a.jpg"));
+    vantat.remove(&Path::new(*KORG).join(&tid).join("m/a.jpg"));
     // Samma nummer två gånger, och ett som inte finns, gör inget mer.
     let rapport = p.radera(&korg, &[0, 0, 99]);
     allt_klart(&rapport);
@@ -322,7 +394,7 @@ fn bara_valda_filer_raderas() {
 
     // Listan är gammal nu, och filen som är kvar har bytts ut.
     assert!(felet(&p.radera(&korg, &[0]), 0).contains("finns inte längre"));
-    let b = Path::new(*KORG).join(&tid).join(r"m\b.jpg");
+    let b = Path::new(*KORG).join(&tid).join("m/b.jpg");
     p.mapp.skriv(b.to_str().unwrap(), b"bytt!", AR_2025);
     assert!(felet(&p.radera(&korg, &[1]), 0).contains("har ändrats"));
     assert!(felet(&p.aterstall(&korg, &[1]), 0).contains("har ändrats"));
@@ -337,7 +409,7 @@ fn bara_valda_filer_raderas() {
 #[test]
 fn inget_utanfor_en_papperskorg_raderas() {
     let p = Prov::ny();
-    let b = Path::new(*KORG).join(r"2010-01-01 00.00.00\b.jpg");
+    let b = Path::new(*KORG).join("2010-01-01 00.00.00/b.jpg");
     p.mapp
         .skriv(r"Mål\a.jpg", b"a", AR_2010)
         .skriv(b.to_str().unwrap(), b"b", AR_2010);
@@ -353,7 +425,7 @@ fn inget_utanfor_en_papperskorg_raderas() {
     let tid = Path::new("2010-01-01 00.00.00");
     assert!(radera::fil(&korg, tid, &uppgift).is_err());
     radera::stada(&korg, &tid.join("x.jpg"));
-    radera::stada(&mal, Path::new(r"m\x.jpg"));
+    radera::stada(&mal, Path::new("m/x.jpg"));
     assert_eq!(p.filer().len(), 2);
 }
 
@@ -393,14 +465,14 @@ fn okanda_filer_visas_men_aterstalls_inte() {
     p.slang(Till::Malet, &["a.jpg"]).unwrap();
     let korg = p.korg();
     let visas: Vec<_> = (korg.poster.iter())
-        .map(|post| (&*post.sokvag, post.orsak, post.flyttad.is_some()))
+        .map(|post| (post.sokvag.clone(), post.orsak, post.flyttad.is_some()))
         .collect();
     assert_eq!(
         visas,
         [
-            (r"m\c.jpg", Orsak::Okand, true),
-            ("a.jpg", Orsak::Vald, true),
-            ("min.jpg", Orsak::Okand, false),
+            (nativ(r"m\c.jpg"), Orsak::Okand, true),
+            (nativ("a.jpg"), Orsak::Vald, true),
+            (nativ("min.jpg"), Orsak::Okand, false),
         ]
     );
     let rapport = p.aterstall(&korg, &[0, 1, 2]);
@@ -474,7 +546,7 @@ fn ersatta_filer_gar_att_aterstalla() {
     allt_klart(&rapport);
     let korg = p.korg();
     assert_eq!(korg.poster[0].orsak, Orsak::Ersatt);
-    assert_eq!(korg.poster[0].sokvag, r"m\a.jpg");
+    assert_eq!(korg.poster[0].sokvag, nativ(r"m\a.jpg"));
     // Kopian ligger på platsen, så den gamla får inte plats förrän den flyttas.
     assert!(felet(&p.aterstall(&korg, &[0]), 0).contains("Välj Byt tillbaka"));
     p.slang(Till::Malet, &[r"m\a.jpg"]).unwrap();
@@ -512,7 +584,7 @@ fn en_ersatt_fil_gar_att_byta_tillbaka() {
     // Går den gamla inte att flytta ligger den nya kvar på sin plats.
     let gammal = Path::new(*KORG)
         .join(korg.poster[ersatt].flyttad.as_ref().unwrap())
-        .join(r"m\a.jpg");
+        .join("m/a.jpg");
     let last = p.mapp.las_fast(gammal.to_str().unwrap());
     let rapport = byt(&korg, &[ersatt]).unwrap();
     assert!(felet(&rapport, 0).contains("inget har ändrats"));
@@ -712,11 +784,14 @@ fn macfiler_foljer_med_men_visas_inte() {
         .skriv(&format!(r"{}\{tid}\m\._ensam.jpg", *KORG), b"mac", AR_2010);
     let korg = p.korg();
     let visas: Vec<_> = (korg.poster.iter())
-        .map(|post| (&*post.sokvag, post.orsak))
+        .map(|post| (post.sokvag.clone(), post.orsak))
         .collect();
     assert_eq!(
         visas,
-        [(r"m\._ensam.jpg", Orsak::Okand), (r"m\a.jpg", Orsak::Vald)]
+        [
+            (nativ(r"m\._ensam.jpg"), Orsak::Okand),
+            (nativ(r"m\a.jpg"), Orsak::Vald)
+        ]
     );
     assert_eq!(korg.medfoljande, 1);
 }

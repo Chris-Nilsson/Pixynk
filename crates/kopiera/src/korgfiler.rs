@@ -6,14 +6,10 @@
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, Read, Write};
-use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
 use karna::kalla::Diskkalla;
 use serde::{Deserialize, Serialize};
-use windows_sys::Win32::Storage::FileSystem::{
-    SetFileAttributesW, FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_READONLY, FILE_ATTRIBUTE_SYSTEM,
-};
 
 /// Mappen för historiken, i papperskorgen.
 pub(crate) const HISTORIK: &str = "Historik";
@@ -21,7 +17,9 @@ const INSTALLNING: &str = "desktop.ini";
 const IKON: &str = "Pixynk.ico";
 /// Ikonen i papperskorgar från tiden före version 1.0.
 const GAMMAL_IKON: &str = "Bildsynk.ico";
+#[cfg(windows)]
 const IKONEN: &[u8] = include_bytes!("papperskorg.ico");
+#[cfg(windows)]
 const TEXT: &str = "[.ShellClassInfo]\r\n\
     IconResource=Pixynk.ico,0\r\n\
     InfoTip=Filer som Pixynk har flyttat hit. Återställ eller radera dem i appen. \
@@ -100,7 +98,12 @@ pub(crate) fn las_historik(korg: &Diskkalla, tid: &str) -> HashMap<String, Urspr
 
 /// Ger en ny papperskorg en ikon och en förklaring. Går det inte fungerar den
 /// ändå, till exempel på en NAS där Windows inte visar dem.
+#[cfg(windows)]
 pub(crate) fn mark(korg: &Diskkalla) {
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_READONLY, FILE_ATTRIBUTE_SYSTEM,
+    };
+
     let skriv = |namn: &str, data: &[u8]| -> io::Result<()> {
         let plats = korg.plats(Path::new(namn));
         File::create_new(&plats)?.write_all(data)?;
@@ -118,7 +121,15 @@ pub(crate) fn mark(korg: &Diskkalla) {
         .and_then(|()| attribut(&korg.plats(Path::new("")), FILE_ATTRIBUTE_READONLY));
 }
 
+/// Finder läser inte desktop.ini, och där skulle filerna synas.
+#[cfg(not(windows))]
+pub(crate) fn mark(_korg: &Diskkalla) {}
+
+#[cfg(windows)]
 fn attribut(sokvag: &Path, attribut: u32) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::SetFileAttributesW;
+
     let bred: Vec<u16> = sokvag.as_os_str().encode_wide().chain([0]).collect();
     // SAFETY: `bred` slutar med noll och lever under anropet.
     if unsafe { SetFileAttributesW(bred.as_ptr(), attribut) } == 0 {

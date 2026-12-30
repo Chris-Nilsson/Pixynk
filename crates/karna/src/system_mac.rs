@@ -19,7 +19,7 @@ use objc2::runtime::AnyObject;
 use objc2::{class, msg_send};
 
 use crate::datum::Tidpunkt;
-use crate::kalla::{Tid, Typ};
+use crate::kalla::{namnnyckel, Tid, Typ};
 use crate::volym::{Enhet, Enhetstyp};
 
 pub type Cf = *const c_void;
@@ -179,17 +179,29 @@ pub fn typ_av(info: &Metadata) -> Typ {
     if sort.is_dir() {
         Typ::Mapp
     } else if sort.is_file() {
-        // Före år 1601 räknas som år 1601.
-        let sekunder = u64::try_from(info.mtime() + TILL_1970).unwrap_or(0);
         Typ::Fil {
             storlek: info.len(),
-            andrad: Tid(sekunder * Tid::SEKUND + info.mtime_nsec() as u64 / 100),
+            andrad: tid(info.mtime(), info.mtime_nsec()),
             bara_i_molnet: info.st_flags() & SF_DATALESS != 0,
         }
     } else {
         // Även rör och enheter, där en läsning kan vänta för alltid.
         Typ::Lank
     }
+}
+
+/// Före år 1601 räknas som år 1601.
+fn tid(sekunder: i64, nano: i64) -> Tid {
+    let sekunder = u64::try_from(sekunder + TILL_1970).unwrap_or(0);
+    Tid(sekunder * Tid::SEKUND + nano as u64 / 100)
+}
+
+/// När filen ändrades och skapades.
+pub fn tider(info: &Metadata) -> [Tid; 2] {
+    [
+        tid(info.mtime(), info.mtime_nsec()),
+        tid(info.st_birthtime(), info.st_birthtime_nsec()),
+    ]
 }
 
 pub fn vanlig_sokvag(sokvag: &Path) -> PathBuf {
@@ -401,6 +413,35 @@ impl Drop for Vaken {
 
 /// Startdisken och allt som är anslutet i /Volumes, utom det som macOS döljer.
 pub fn enheter() -> Vec<Enhet> {
+    anslutna().iter().filter_map(enhet).collect()
+}
+
+/// Om platsen ligger på en annan dator eller en NAS. Avgörs av var den är
+/// ansluten, utan att något öppnas. Samma namn med andra stora och små
+/// bokstäver är samma plats. `None` om sökvägen inte är hel.
+pub fn pa_natverket(sokvag: &Path) -> Option<bool> {
+    let delar = |plats: &Path| -> Vec<String> {
+        plats
+            .components()
+            .map(|del| namnnyckel(del.as_os_str()))
+            .collect()
+    };
+    let hela = delar(sokvag);
+    anslutna()
+        .iter()
+        .map(|fs| {
+            let rot = falt(&fs.f_mntonname);
+            (
+                delar(Path::new(std::ffi::OsStr::from_bytes(&rot))),
+                fs.f_flags,
+            )
+        })
+        .filter(|(rot, _)| hela.starts_with(rot))
+        .max_by_key(|(rot, _)| rot.len())
+        .map(|(_, flaggor)| flaggor & libc::MNT_LOCAL as u32 == 0)
+}
+
+fn anslutna() -> Vec<libc::statfs> {
     // SAFETY: med null svarar anropet bara med antalet.
     let antal = unsafe { libc::getfsstat(null_mut(), 0, libc::MNT_NOWAIT) };
     // Plats för några till, om en disk ansluts emellan.
@@ -411,7 +452,7 @@ pub fn enheter() -> Vec<Enhet> {
     let antal = unsafe { libc::getfsstat(alla.as_mut_ptr(), storlek as i32, libc::MNT_NOWAIT) };
     // SAFETY: anropet har fyllt så många poster.
     unsafe { alla.set_len(usize::try_from(antal).unwrap_or(0)) };
-    alla.iter().filter_map(enhet).collect()
+    alla
 }
 
 fn enhet(fs: &libc::statfs) -> Option<Enhet> {

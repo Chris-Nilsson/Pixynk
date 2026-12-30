@@ -1,7 +1,9 @@
 //! Spärrarna: vad som måste stämma innan något kopieras.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Component, Path, PathBuf, Prefix};
+#[cfg(windows)]
+use std::path::Prefix;
+use std::path::{Component, Path, PathBuf};
 
 use karna::filter::{alltid_dold, PAPPERSKORG};
 use karna::kalla::{namnnyckel, Diskkalla, Kalla, Lasfel, Overlapp, Tid, Typ};
@@ -136,9 +138,11 @@ pub(crate) fn skilda(kalla: &Diskkalla, mal: &Diskkalla) -> Result<(), Text> {
 
 #[derive(Debug, PartialEq, Eq)]
 enum Plats {
+    /// Bokstaven. På Mac är alla diskar en plats, eftersom de har namn.
     Disk(u8),
     /// En NAS kan ha flera namn, så servern jämförs inte.
     Natverk,
+    #[cfg(windows)]
     Annan,
 }
 
@@ -149,6 +153,7 @@ struct Delar {
 }
 
 impl Delar {
+    #[cfg(windows)]
     fn ny(sokvag: &Path) -> Self {
         let mut plats = Plats::Annan;
         let mut namn = Vec::new();
@@ -169,6 +174,31 @@ impl Delar {
             }
         }
         Self { plats, namn }
+    }
+
+    #[cfg(not(windows))]
+    fn ny(sokvag: &Path) -> Self {
+        let mut namn: Vec<_> = sokvag
+            .components()
+            .filter_map(|del| match del {
+                Component::Normal(del) => Some(namnnyckel(del)),
+                _ => None,
+            })
+            .collect();
+        if pa_natverket(sokvag) != Ok(true) {
+            return Self {
+                plats: Plats::Disk(0),
+                namn,
+            };
+        }
+        // Delningen är namnet efter /Volumes.
+        if namn.first().is_some_and(|forsta| forsta == "volumes") {
+            namn.remove(0);
+        }
+        Self {
+            plats: Plats::Natverk,
+            namn,
+        }
     }
 
     /// Om sökvägen är arkivet, ligger i det eller ovanför det. Hellre en

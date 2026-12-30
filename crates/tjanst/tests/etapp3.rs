@@ -4,7 +4,9 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use karna::text::Text;
-use testdata::{med_fotodatum, tiff_raw, Testmapp, AR_2010, AR_2025, AR_2084, BILD_1, BILD_2};
+use testdata::{
+    med_fotodatum, nativ, tiff_raw, Testmapp, AR_2010, AR_2025, AR_2084, BILD_1, BILD_2,
+};
 use tjanst::korning::{kor, Styrning, Utfall};
 use tjanst::lager::Lager;
 use tjanst::profil::{Mapp, Mappar, Profil};
@@ -20,7 +22,7 @@ fn mapp(sokvag: &Path) -> Mapp {
 fn att_granska_forklaras() {
     let (app, a, b) = (Testmapp::ny(), Testmapp::ny(), Testmapp::ny());
     // Testfall 1.
-    let snc = "2006\\2006-07-28_30\\SNC19385.JPG";
+    let snc = &*nativ("2006\\2006-07-28_30\\SNC19385.JPG");
     a.skriv(snc, &med_fotodatum(BILD_1, "2000.01.01  00:00:00"), AR_2084);
     b.skriv(snc, &med_fotodatum(BILD_1, "2006:07:28 18:00:00"), AR_2025);
     // Olika innehåll, olika datum och en RAW-fil utan ExifTool.

@@ -67,6 +67,11 @@ pub fn typ_av(info: &Metadata) -> Typ {
     }
 }
 
+/// När filen ändrades och skapades.
+pub fn tider(info: &Metadata) -> [Tid; 2] {
+    [Tid(info.last_write_time()), Tid(info.creation_time())]
+}
+
 /// Sökvägen i den form som Utforskaren förstår, utan `\\?\`.
 pub fn vanlig_sokvag(sokvag: &Path) -> PathBuf {
     let delar: Vec<u16> = sokvag.as_os_str().encode_wide().collect();

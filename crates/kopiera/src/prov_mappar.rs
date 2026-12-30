@@ -5,7 +5,7 @@
 use std::fs;
 
 use karna::plan::{Filuppgift, Plan, Planpost, Till};
-use testdata::{AR_2010, AR_2025};
+use testdata::{nativ, AR_2010, AR_2025};
 
 use crate::prov::{allt_klart, Prov};
 use crate::prov_papperskorg::{felet, villkor};
@@ -13,14 +13,14 @@ use crate::{flytta_hit, ta_bort_tomma, Orsak};
 
 impl Prov {
     fn finns(&self, mapp: &str) -> bool {
-        self.mapp.rot().join(mapp).is_dir()
+        self.rot(mapp).is_dir()
     }
 
     fn med_mappar(&self, filer: &[(&str, Till)], mappar: &[(&str, Till)]) -> Plan {
         let mut plan = self.plan(filer);
         plan.poster
             .extend(mappar.iter().map(|&(mapp, till)| Planpost {
-                sokvag: mapp.to_owned(),
+                sokvag: nativ(mapp),
                 till,
                 fil: Filuppgift::default(),
                 ersatter: None,
@@ -81,11 +81,11 @@ fn bara_tomma_mappar_som_saknas_pa_andra_sidan_tas_bort() {
     p.mapp.skriv(r"Källa\Dold\._a.jpg", b"x", AR_2010);
     let plan = p.plan(&[]);
     let tomma = ["Bort", r"Bort\Inre", "Finns", "Dold", r"..\Mål\Finns"]
-        .map(|mapp| (Till::Kallan, mapp.to_owned()));
+        .map(|mapp| (Till::Kallan, nativ(mapp)));
     let rotter = [&plan.kalla, &plan.mal];
     let borta = ta_bort_tomma(rotter, &tomma, &p.granser(), &villkor()).unwrap();
     let borta: Vec<_> = borta.iter().map(|(_, mapp)| mapp.as_str()).collect();
-    assert_eq!(borta, [r"Bort\Inre", "Bort"]);
+    assert_eq!(borta, [&*nativ(r"Bort\Inre"), "Bort"]);
     assert!(!p.finns(r"Källa\Bort"));
     for kvar in [r"Källa\Finns", r"Mål\Finns", r"Källa\Dold"] {
         assert!(p.finns(kvar), "{kvar}");

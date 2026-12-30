@@ -7,9 +7,10 @@
 #![allow(clippy::disallowed_methods)]
 
 use std::collections::HashMap;
+#[cfg(not(windows))]
+use std::fs::TryLockError;
 use std::fs::{self, File};
 use std::io::{ErrorKind, Write};
-use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
@@ -395,15 +396,23 @@ impl Lager {
     pub fn las_ensam(&self, namn: &str) -> Result<Option<File>, Text> {
         const ERROR_SHARING_VIOLATION: i32 = 32;
         self.oppna()?;
-        let fil = File::options()
-            .create(true)
-            .write(true)
-            .truncate(false)
-            .share_mode(0)
-            .open(self.mapp.join(namn));
+        let mut val = File::options();
+        val.create(true).write(true).truncate(false);
+        #[cfg(windows)]
+        std::os::windows::fs::OpenOptionsExt::share_mode(&mut val, 0);
+        let fil = val.open(self.mapp.join(namn));
+        #[cfg(not(windows))]
+        let fil = match fil.map(|fil| (fil.try_lock(), fil)) {
+            Ok((Err(TryLockError::WouldBlock), _)) => return Ok(None),
+            Ok((Err(TryLockError::Error(e)), _)) => Err(e),
+            Ok((Ok(()), fil)) => Ok(fil),
+            Err(e) => Err(e),
+        };
         match fil {
             Ok(fil) => Ok(Some(fil)),
-            Err(e) if e.raw_os_error() == Some(ERROR_SHARING_VIOLATION) => Ok(None),
+            Err(e) if cfg!(windows) && e.raw_os_error() == Some(ERROR_SHARING_VIOLATION) => {
+                Ok(None)
+            }
             Err(e) => Err(Text::lika(&e.to_string())),
         }
     }

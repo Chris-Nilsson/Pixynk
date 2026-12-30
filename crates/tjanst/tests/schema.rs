@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use karna::plan::Till;
-use testdata::{Testmapp, AR_2010, AR_2025, BILD_1};
+use testdata::{nativ, Testmapp, AR_2010, AR_2025, BILD_1};
 use tjanst::korning::{kor, Sammanfattning, Styrning, Svar, Utfall};
 use tjanst::korningar::{self, Korningspost};
 use tjanst::lager::Lager;
@@ -216,7 +216,7 @@ fn det_som_ar_atgardat_vantar_inte_langre() {
     let grupp = Grupp {
         slag: Slag::Skiljer,
         antal: 2,
-        filer: vec![fil(r"2026\a.jpg"), fil("b.jpg")],
+        filer: vec![fil(&nativ(r"2026\a.jpg")), fil("b.jpg")],
     };
     let par = Parfiler {
         mappar: mappar.clone(),
@@ -227,7 +227,7 @@ fn det_som_ar_atgardat_vantar_inte_langre() {
     let annat = ["K", "annat"].map(str::to_owned);
     atgardade(&lager, &annat, ["b.jpg"]).unwrap();
     assert_eq!(senaste(&lager, &id).unwrap().0.par[0].vantar, 2);
-    atgardade(&lager, &mappar, [r"2026\A.jpg", "c.jpg"]).unwrap();
+    atgardade(&lager, &mappar, [&*nativ(r"2026\A.jpg"), "c.jpg"]).unwrap();
     assert_eq!(senaste(&lager, &id).unwrap().0.par[0].vantar, 1);
     let kvar = filer(&lager, &id);
     assert_eq!(kvar[0].grupper[0].filer, [fil("b.jpg")]);
@@ -390,7 +390,7 @@ fn fran_kalla_till_mal_fylls_bara_pa() {
     let arbete = fyll_pa(s);
     assert_eq!(
         dit(s, &arbete.kopiera),
-        [r"2010\bild.jpg", "Tom", "ny.jpg", "raderad.jpg"].map(|fil| (fil, Till::Malet))
+        [&*nativ(r"2010\bild.jpg"), "Tom", "ny.jpg", "raderad.jpg"].map(|fil| (fil, Till::Malet))
     );
     assert!(arbete.rensa.is_empty() && arbete.tomma.is_empty());
     let plan = plan(&svar, 0, &arbete.kopiera).unwrap();

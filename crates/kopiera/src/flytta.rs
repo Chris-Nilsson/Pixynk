@@ -1,28 +1,30 @@
 //! Flyttar filer mellan mappar på samma disk. Enda filen som får göra det.
 //!
 //! En flytt skriver aldrig över något och kopierar aldrig till en annan disk:
-//! båda delarna måste begäras särskilt av Windows, och här begärs inget.
+//! båda delarna måste begäras särskilt av Windows, och här begärs inget. På Mac
+//! gör `flytta_mac.rs` samma sak.
 //! `verktyg/kontrollera_skrivskydd.py` vaktar att det förblir så.
 
 #![allow(unsafe_code, clippy::disallowed_methods)]
 
 use std::fs;
 use std::io;
-use std::os::windows::ffi::OsStrExt;
 use std::path::{Component, Path};
 
 use karna::kalla::{Diskkalla, Typ};
 use karna::skriv;
 use karna::text::Text;
-use windows_sys::Win32::Foundation::{ERROR_LOCK_VIOLATION, ERROR_SHARING_VIOLATION};
-use windows_sys::Win32::Storage::FileSystem::MoveFileExW;
+
+/// Någon annan har filen öppen: ERROR_SHARING_VIOLATION och
+/// ERROR_LOCK_VIOLATION. Mac kan flytta en öppen fil.
+const UPPTAGEN: &[i32] = if cfg!(windows) { &[32, 33] } else { &[] };
 
 /// Bara vanliga namn, räknat från en mapp. Inget som leder ut ur den.
 pub(crate) fn trygg(sokvag: &Path) -> Result<(), Text> {
     let vanlig = |del: Component| match del {
         Component::Normal(namn) => !namn
             .to_string_lossy()
-            .contains(|t: char| t == ':' || t == '/' || t.is_control()),
+            .contains(|t: char| matches!(t, ':' | '/' | '\\') || t.is_control()),
         _ => false,
     };
     if sokvag.components().next().is_some() && sokvag.components().all(vanlig) {
@@ -91,8 +93,8 @@ fn orsak(fel: &io::Error) -> Text {
     if fel.kind() == io::ErrorKind::AlreadyExists {
         return upptagen();
     }
-    match fel.raw_os_error().map(|kod| kod as u32) {
-        Some(ERROR_SHARING_VIOLATION | ERROR_LOCK_VIOLATION) => Text::ny(
+    match fel.raw_os_error() {
+        Some(kod) if UPPTAGEN.contains(&kod) => Text::ny(
             "Filen används av ett annat program, så den har inte flyttats",
             "The file is in use by another program, so it was not moved",
         ),
@@ -143,7 +145,11 @@ pub(crate) fn mappar(i: &Diskkalla, sokvag: &Path) -> Result<bool, Text> {
     Ok(ny)
 }
 
+#[cfg(windows)]
 fn flytta(fran: &Path, till: &Path) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::MoveFileExW;
+
     let bred =
         |sokvag: &Path| -> Vec<u16> { sokvag.as_os_str().encode_wide().chain([0]).collect() };
     let (fran, till) = (bred(fran), bred(till));
@@ -153,3 +159,6 @@ fn flytta(fran: &Path, till: &Path) -> io::Result<()> {
     }
     Ok(())
 }
+
+#[cfg(not(windows))]
+use crate::flytta_mac::flytta;

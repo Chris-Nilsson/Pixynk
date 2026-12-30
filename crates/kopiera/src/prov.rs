@@ -9,8 +9,9 @@ use std::sync::Mutex;
 use karna::filter::{ny_papperskorg, UNDANLAGT};
 use karna::kalla::{Diskkalla, Lasfel, Typ};
 use karna::plan::{Filuppgift, Plan, Planpost, Rot, Till};
-use testdata::{Testmapp, AR_2010, AR_2025};
+use testdata::{nativ, Testmapp, AR_2010, AR_2025};
 
+use crate::prov_papperskorg::villkor;
 use crate::rapport::{self, Lage};
 use crate::{kontrollera, Framsteg, Granser, Hinder, Rapport, Rclone, Villkor};
 
@@ -36,7 +37,7 @@ impl Prov {
     }
 
     pub fn rot(&self, sida: &str) -> PathBuf {
-        self.mapp.kalla().vanlig_sokvag(Path::new(sida))
+        self.mapp.kalla().vanlig_sokvag(Path::new(&nativ(sida)))
     }
 
     pub fn granser(&self) -> Granser {
@@ -44,7 +45,7 @@ impl Prov {
     }
 
     pub fn uppgift(&self, sida: &str, fil: &str) -> Option<Filuppgift> {
-        match self.mapp.kalla().uppgift(&Path::new(sida).join(fil)) {
+        match self.mapp.kalla().uppgift(&Path::new(sida).join(nativ(fil))) {
             Ok(Some(Typ::Fil {
                 storlek, andrad, ..
             })) => Some(Filuppgift {
@@ -67,7 +68,7 @@ impl Prov {
                 Till::Kallan => ("Mål", "Källa"),
             };
             Planpost {
-                sokvag: fil.to_owned(),
+                sokvag: nativ(fil),
                 till,
                 fil: self.uppgift(fran, fil).unwrap_or(Filuppgift {
                     storlek: 0,
@@ -94,11 +95,7 @@ impl Prov {
         fortsatt: &dyn Fn(u64) -> bool,
     ) -> Result<Rapport, Vec<Hinder>> {
         let rclone = rclone();
-        let villkor = Villkor {
-            valda: ["Källa".to_owned(), "Mål".to_owned()],
-            ..Villkor::default()
-        };
-        kontrollera(plan, &self.granser(), &villkor)?
+        kontrollera(plan, &self.granser(), &villkor())?
             .provkor(&rclone)?
             .kopiera(&rclone, &self.rot("logg"), &|framsteg| {
                 let svar = match framsteg {
@@ -111,7 +108,7 @@ impl Prov {
     }
 
     pub fn las(&self, fil: &str) -> Option<Vec<u8>> {
-        fs::read(self.mapp.rot().join(fil)).ok()
+        fs::read(self.mapp.rot().join(nativ(fil))).ok()
     }
 
     pub fn nekas(&self, plan: Plan, orsak: &str) {
@@ -209,7 +206,7 @@ fn ersatt_fil_laggs_undan() {
     );
     let undan = undanlagd(&rapport.filer[0]).unwrap();
     assert!(undan.starts_with(p.rot(*KORG)), "{undan:?}");
-    assert!(undan.ends_with(r"m\bild.tif"));
+    assert!(undan.ends_with("m/bild.tif"));
     assert_eq!(fs::read(undan).unwrap(), b"gammal ver");
 }
 
@@ -379,7 +376,8 @@ fn farliga_namn_nekas() {
         r"C:\a.jpg",
         r"\a.jpg",
         r"\\server\a.jpg",
-        "m/a.jpg",
+        // Skiljetecknet i det andra systemet.
+        if cfg!(windows) { "m/a.jpg" } else { r"m\a.jpg" },
         "a.jpg:gomd",
         "a.jpg.",
         "a.jpg ",
@@ -388,7 +386,11 @@ fn farliga_namn_nekas() {
         "",
     ] {
         let mut plan = p.plan(&[("a.jpg", Till::Malet)]);
-        plan.poster[0].sokvag = namn.to_owned();
+        plan.poster[0].sokvag = if namn.contains("m/") || namn == r"m\a.jpg" {
+            namn.to_owned()
+        } else {
+            nativ(namn)
+        };
         p.nekas(plan, "tecken som inte kan kopieras");
     }
 }
@@ -489,7 +491,7 @@ fn undanlagda_filer_kan_ligga_i_malet() {
     assert!(svar.fel.is_empty(), "{svar:?}");
     assert_eq!((&svar.kopierade, &svar.undanlagda), (&filer, &filer));
     assert_eq!(p.las(r"Mål\m\bild.jpg").as_deref(), Some(&b"ny"[..]));
-    assert_eq!(fs::read(undan.join(r"m\bild.jpg")).unwrap(), b"gammal");
+    assert_eq!(fs::read(undan.join("m/bild.jpg")).unwrap(), b"gammal");
     assert_eq!(fs::read(undan.join("bild.jpg")).unwrap(), b"gammal 2");
 }
 
@@ -540,7 +542,7 @@ fn natverket_kraver_ett_eget_ja() {
         .kopiera(&rclone, &p.rot("logg"), &|_| true)
         .unwrap();
     allt_klart(&rapport);
-    assert_eq!(fs::read(delning.join(r"m\ny.jpg")).unwrap(), b"ny");
+    assert_eq!(fs::read(delning.join("m/ny.jpg")).unwrap(), b"ny");
     // Delningen har inget bredvid sig, så den ersatta filen ligger i den.
     let undan = undanlagd(&rapport.filer[1]).unwrap();
     assert!(undan.starts_with(delning.join(*KORG)), "{undan:?}");
@@ -573,7 +575,7 @@ fn lankar_foljs_aldrig() {
         .skriv(r"Källa\m\a.jpg", b"a", AR_2010)
         .skriv(r"Arkiv\a.jpg", b"arkiv", AR_2010);
     let lank = p.mapp.lank(r"Mål\m", &p.rot("Arkiv"));
-    if !p.mapp.rot().join(r"Mål\m").is_symlink() {
+    if !p.mapp.rot().join("Mål/m").is_symlink() {
         // Wine har inga länkar. Hos GitHub måste provet göras.
         assert!(std::env::var_os("CI").is_none(), "{lank:?}");
         return;
@@ -621,14 +623,10 @@ fn andring_efter_provkorningen_stoppar() {
     p.mapp.skriv(r"Källa\a.jpg", b"a", AR_2010);
     let rclone = rclone();
     let fore = p.mapp.avbild();
-    let provkord = kontrollera(
-        p.plan(&[("a.jpg", Till::Malet)]),
-        &p.granser(),
-        &Villkor::default(),
-    )
-    .unwrap()
-    .provkor(&rclone)
-    .unwrap();
+    let provkord = kontrollera(p.plan(&[("a.jpg", Till::Malet)]), &p.granser(), &villkor())
+        .unwrap()
+        .provkor(&rclone)
+        .unwrap();
     assert!(fore == p.mapp.avbild(), "provkörningen ändrade något");
     assert_eq!(provkord.poster().len(), 1);
     p.mapp.skriv(r"Mål\a.jpg", b"kom emellan", AR_2025);
@@ -685,7 +683,7 @@ fn verifieringen_gar_att_avbryta() {
         .skriv(r"Källa\c.jpg", b"c", AR_2010);
     let filer = ["a.jpg", "b.jpg", "c.jpg"].map(|fil| (fil, Till::Malet));
     let rclone = rclone();
-    let rapport = kontrollera(p.plan(&filer), &p.granser(), &Villkor::default())
+    let rapport = kontrollera(p.plan(&filer), &p.granser(), &villkor())
         .unwrap()
         .provkor(&rclone)
         .unwrap()
@@ -722,7 +720,7 @@ fn en_kopia_som_inte_hann_verifieras_gar_att_angra() {
         .skriv(r"Källa\c.jpg", b"c", AR_2010);
     let filer = ["a.jpg", "b.jpg", "c.jpg"].map(|fil| (fil, Till::Malet));
     let rclone = rclone();
-    let rapport = kontrollera(p.plan(&filer), &p.granser(), &Villkor::default())
+    let rapport = kontrollera(p.plan(&filer), &p.granser(), &villkor())
         .unwrap()
         .provkor(&rclone)
         .unwrap()
@@ -800,12 +798,7 @@ fn last_fil_rapporteras_och_resten_kopieras() {
 fn full_disk_stoppar_fore_kopieringen() {
     let p = Prov::ny();
     p.mapp.skriv(r"Källa\a.jpg", b"abc", AR_2010);
-    let redo = kontrollera(
-        p.plan(&[("a.jpg", Till::Malet)]),
-        &p.granser(),
-        &Villkor::default(),
-    )
-    .unwrap();
+    let redo = kontrollera(p.plan(&[("a.jpg", Till::Malet)]), &p.granser(), &villkor()).unwrap();
     let marginal = 100 << 20;
     assert!(redo.far_plats(&|_| Ok(marginal + 3)).is_ok());
     let hinder = redo.far_plats(&|_| Ok(marginal + 2)).unwrap_err();
@@ -820,16 +813,12 @@ fn loggen_far_inte_ligga_i_en_jamford_mapp() {
     p.mapp.skriv(r"Källa\a.jpg", b"a", AR_2010);
     let rclone = rclone();
     let fore = p.mapp.avbild();
-    let hinder = kontrollera(
-        p.plan(&[("a.jpg", Till::Malet)]),
-        &p.granser(),
-        &Villkor::default(),
-    )
-    .unwrap()
-    .provkor(&rclone)
-    .unwrap()
-    .kopiera(&rclone, &p.rot(r"Mål\ny\logg"), &|_| true)
-    .unwrap_err();
+    let hinder = kontrollera(p.plan(&[("a.jpg", Till::Malet)]), &p.granser(), &villkor())
+        .unwrap()
+        .provkor(&rclone)
+        .unwrap()
+        .kopiera(&rclone, &p.rot(r"Mål\ny\logg"), &|_| true)
+        .unwrap_err();
     assert!(hinder[0].orsak.sv.contains("jämförd mapp"), "{hinder:?}");
     assert!(fore == p.mapp.avbild());
 }
@@ -838,7 +827,9 @@ fn loggen_far_inte_ligga_i_en_jamford_mapp() {
 fn fel_rclone_startas_aldrig() {
     let p = Prov::ny();
     assert!(Rclone::i(p.mapp.rot()).is_err());
-    p.mapp.skriv("rclone.exe", b"MZ", AR_2010);
+    for namn in ["rclone.exe", "rclone"] {
+        p.mapp.skriv(namn, b"MZ", AR_2010);
+    }
     assert!(Rclone::i(p.mapp.rot()).is_err_and(|t| t.sv.contains("inte den version")));
 }
 
@@ -987,5 +978,14 @@ fn rapporten_visar_aldrig_en_fil_pa_natverket() {
     let rader = rader.lines().map(|rad| serde_json::from_str(rad).unwrap());
     let rapport = Rapport::ny(rader).unwrap();
     let fel = rapport.visa_i_utforskaren(0, false).unwrap_err();
-    assert!(fel.sv.contains("ligger på nätverket"), "{}", fel.sv);
+    assert!(
+        fel.sv.contains(if cfg!(windows) {
+            "ligger på nätverket"
+        } else {
+            // En rapport från Windows, som ligger kvar på en delad mapp.
+            "varken på en disk"
+        }),
+        "{}",
+        fel.sv
+    );
 }

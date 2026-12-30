@@ -6,7 +6,7 @@ use std::path::Path;
 
 use karna::exiftool::Exiftool;
 use karna::text::Sprak;
-use testdata::{raw_med_bild, Testmapp, AR_2010, AR_2025, BILD_1, BILD_2};
+use testdata::{nativ, raw_med_bild, Testmapp, AR_2010, AR_2025, BILD_1, BILD_2};
 use tjanst::granskning::{Kategori, Rad};
 use tjanst::korning::{kor, Plats, Styrning, Svar, Utfall};
 use tjanst::lager::Lager;
@@ -81,7 +81,7 @@ fn alla_filer_finns_med_i_ordning() {
     // Den tomma mappen är med, men är ingen fil.
     let tom = rader.iter().find(|rad| rad.mapp).unwrap();
     assert_eq!(tom.b.as_ref().unwrap().sokvag, "Tom");
-    assert_eq!(rader[2].a.as_ref().unwrap().sokvag, "Fest\\000.jpg");
+    assert_eq!(rader[2].a.as_ref().unwrap().sokvag, nativ("Fest\\000.jpg"));
     assert_eq!(rader.iter().filter(|r| r.granska).count(), 1);
     // Den interna platsen skickas aldrig till fönstret.
     let json = svar.json().unwrap();
@@ -169,7 +169,9 @@ fn rapporten_sparas_aldrig_i_en_jamford_mapp() {
     let namn = fil.file_name().unwrap().to_str().unwrap();
     assert!(namn.starts_with("Pixynk Resor 2010åäö 20"), "{namn}");
     assert_eq!(fil.canonicalize().unwrap().parent(), Some(ut.rot()));
-    assert!(fs::read_to_string(&fil).unwrap().contains("inre\\bild.jpg"));
+    assert!(fs::read_to_string(&fil)
+        .unwrap()
+        .contains(&nativ("inre\\bild.jpg")));
 }
 
 #[test]

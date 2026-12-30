@@ -5,6 +5,7 @@ Bara filerna i UNDANTAG får stänga av spärrar, och bara de som står där.
 
 import re
 import sys
+from collections import Counter
 from pathlib import Path
 
 UNDANTAG: dict[str, set[str]] = {
@@ -26,6 +27,8 @@ UNDANTAG: dict[str, set[str]] = {
     "crates/kopiera/src/logg.rs": {"disallowed_methods"},
     # Flyttar filer inom samma disk. Granskas dessutom mot BARA_FLYTTA nedan.
     "crates/kopiera/src/flytta.rs": {"disallowed_methods", "unsafe_code"},
+    # Samma flytt på Mac. Hela filen vaktas av MAC_FLYTTEN nedan.
+    "crates/kopiera/src/flytta_mac.rs": {"disallowed_methods", "unsafe_code"},
     # Raderar filer i papperskorgen. Granskas dessutom mot BARA_RADERA nedan.
     "crates/kopiera/src/radera.rs": {"disallowed_methods"},
     # Papperskorgens egna filer. Granskas dessutom mot BARA_MARKA nedan.
@@ -145,6 +148,7 @@ RCLONE_FASTA = {
     "--retries=1",
     "--transfers=1",
     "--no-update-dir-modtime",
+    "--local-no-clone",
 }
 # Paketen som jämför läser bara och får inte bero på kopieringen. I fönstrets
 # paket får bara de här filerna nämna den.
@@ -164,6 +168,31 @@ FLYTTEN = "MoveFileExW(fran.as_ptr(), till.as_ptr(), 0)"
 BARA_FLYTTA = re.compile(
     r"\bfs::(?!create_dir\()\w*|\bFile\b|\bOpenOptions\b|\bDirBuilder\b|\bCommand\b|MOVEFILE_"
 )
+# flytta_mac.rs får bara flytta med RENAME_EXCL, eller till en plats som den
+# själv nyss har tagit med en tom fil. Bara den tomma filen får tas bort.
+FLYTTAR_MAC = "crates/kopiera/src/flytta_mac.rs"
+MAC_FLYTTEN = (
+    "libc::renamex_np(fran.as_ptr(), till.as_ptr(), libc::RENAME_EXCL)",
+    """    drop(File::create_new(till)?);
+    // Någon kan ha hunnit skriva i den tomma filen. Då är den inte vår längre.
+    if !ar_tom(till) {
+        return Err(io::ErrorKind::AlreadyExists.into());
+    }
+    let svar = fs::rename(fran, till);
+""",
+    """    if svar.is_err() && fran.symlink_metadata().is_ok() && ar_tom(till) {
+        let _ = fs::remove_file(till);
+    }
+""",
+    """    plats
+        .symlink_metadata()
+        .is_ok_and(|info| info.is_file() && info.len() == 0)
+""",
+)
+MAC_FLYTTENS_ANROP = {
+    "libc::ENOTSUP": 1, "libc::EINVAL": 1, "libc::renamex_np": 1, "libc::RENAME_EXCL": 1,
+    "File::create_new": 1, "fs::rename": 1, "fs::remove_file": 1, "fs::{self, File}": 1,
+}
 # radera.rs får bara ta bort en fil i taget i en papperskorg, och tomma mappar.
 RADERAR = "crates/kopiera/src/radera.rs"
 BARA_RADERA = re.compile(
@@ -180,7 +209,7 @@ BARA_MARKA = re.compile(
 LAGRAR = "crates/tjanst/src/lager.rs"
 BARA_LAGRA = re.compile(
     r"\bfs::(?!\{self, File\}|metadata\b|read\(|create_dir_all\(&self\.mapp\)"
-    r"|remove_file\(self\.plats\)|rename\(&ny, &plats\)|OpenOptionsExt;)\w*|\bCommand\b"
+    r"|remove_file\(self\.plats\)|rename\(&ny, &plats\)|TryLockError;|OpenOptionsExt::share_mode\(&mut val, 0\))\w*|\bCommand\b"
 )
 # uppgift.rs får bara starta schtasks.exe, för att visa, skapa och ta bort en
 # uppgift som körs utan administratör och aldrig väcker datorn.
@@ -246,7 +275,7 @@ def granska(fil: Path) -> list[str]:
             fel.append(f"{namn}: använder {okant}")
         for traff in MAC_ALDRIG.finditer(koden):
             fel.append(f"{namn}: använder {traff[0]}")
-    elif namn.endswith("_mac.rs"):
+    elif namn.endswith("_mac.rs") and namn != FLYTTAR_MAC:
         fel.append(f"{namn}: saknas i MAC_TILLATET")
     if namn == AVKODAR:
         for traff in BARA_AVKODA.finditer(text):
@@ -289,6 +318,8 @@ def granska(fil: Path) -> list[str]:
     if namn == LOGGAR:
         for traff in BARA_LOGGA.finditer(text):
             fel.append(f"{namn}: använder {traff[0]}")
+    if "flytta_mac::" in text and namn not in (FLYTTAR, "crates/kopiera/src/prov_papperskorg.rs"):
+        fel.append(f"{namn}: använder flytta_mac")
     if not namn.startswith("crates/kopiera/") and namn not in FAR_KOPIERA:
         for traff in KOPIERINGEN.finditer(text):
             fel.append(f"{namn}: använder kopieringen ({traff[0]})")
@@ -299,6 +330,13 @@ def granska(fil: Path) -> list[str]:
             fel.append(f"{namn}: ska skapa mappar på exakt ett ställe")
         for traff in BARA_FLYTTA.finditer(text):
             fel.append(f"{namn}: använder {traff[0]}")
+    if namn == FLYTTAR_MAC:
+        for krav in MAC_FLYTTEN:
+            if text.count(krav) != 1:
+                fel.append(f"{namn}: flytten är ändrad ({krav.strip().splitlines()[0]})")
+        anrop = Counter(re.findall(r"\b(?:libc|File|fs)::(?:\{[^}]*\}|\w+)", text))
+        if anrop != MAC_FLYTTENS_ANROP or re.search(r"\bOpenOptions\b|\bCommand\b|\bextern\b|\buse libc\b", text):
+            fel.append(f"{namn}: använder något nytt ({dict(anrop)})")
     if namn == RADERAR:
         for krav in ("fs::remove_file(", "fs::remove_dir(", "fn kontrollera_korg("):
             if text.count(krav) != 1:
@@ -323,7 +361,7 @@ def granska(fil: Path) -> list[str]:
             fel.append(f"{namn}: spärren för papperskorgen är ändrad")
         for traff in BARA_RADERA.finditer(text):
             fel.append(f"{namn}: använder {traff[0]}")
-    elif namn.startswith("crates/kopiera/") and namn not in FAR_FLYTTA:
+    elif namn.startswith("crates/kopiera/") and namn not in FAR_FLYTTA | {FLYTTAR_MAC}:
         for traff in FLYTTANVANDNING.finditer(text):
             if namn == TOMMER and traff[0] == "radera::tom_mapp":
                 continue

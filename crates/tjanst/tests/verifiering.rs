@@ -94,7 +94,7 @@ fn en_skadad_fil_hittas_och_forsvinner_nar_den_ar_hel() {
     let p = Prov::ny();
     let stor = vec![7; 3 * (1 << 20) + 5];
     p.bada("bild.jpg", b"hel")
-        .bada(r"Öland\stor.nef", &stor)
+        .bada("Öland/stor.nef", &stor)
         .bada("jamn.bin", &stor[..8192])
         .bada("tom.txt", b"");
     p.a.skriv("bara.jpg", b"ensam", AR_2010);

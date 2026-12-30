@@ -1,7 +1,7 @@
 //! Välja mappar i appens egen lista. Windows egen mappruta används inte,
 //! eftersom det går att radera och döpa om mappar i den.
 
-use std::path::{Path, PathBuf};
+use std::path::{Path, PathBuf, MAIN_SEPARATOR};
 
 use karna::filter::Filter;
 use karna::kalla::{namnnyckel, Diskkalla, Kalla, Lasfel, Typ};
@@ -38,7 +38,7 @@ pub struct Genvag {
 /// Det som mappväljaren visar innan användaren har valt något.
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct Start {
-    /// Disken med Windows.
+    /// Disken med Windows, eller användarens hemmapp på Mac.
     pub sokvag: String,
     pub genvagar: Vec<Genvag>,
 }
@@ -65,17 +65,16 @@ pub fn start(systemdisk: Option<String>, egna: &[(Text, PathBuf)], enheter: &[En
             Text::lika(&enhet.namn)
         };
         Genvag {
-            namn: Text::av(|s| format!("{} ({}:)", namn.pa(s), enhet.bokstav)),
-            sokvag: format!("{}:\\", enhet.bokstav),
+            namn: Text::av(|s| format!("{} ({})", namn.pa(s), enhet.disk())),
+            sokvag: enhet.rot().display().to_string(),
         }
     }));
-    let disk = systemdisk
-        .as_deref()
-        .and_then(bokstav)
-        .or_else(|| Some(enheter.first()?.bokstav))
-        .unwrap_or('C');
+    let sokvag = systemdisk
+        .and_then(|disk| tolka(&disk).ok())
+        .or_else(|| Some(enheter.first()?.rot()))
+        .unwrap_or_else(|| if cfg!(windows) { "C:\\" } else { "/" }.into());
     Start {
-        sokvag: format!("{disk}:\\"),
+        sokvag: sokvag.display().to_string(),
         genvagar,
     }
 }
@@ -111,6 +110,10 @@ pub fn visa(sokvag: &str) -> Result<Visning, Text> {
 
 /// Namnet på en NAS eller dator, om sökvägen bara är `\\\\namn`.
 fn server(sokvag: &str) -> Option<&str> {
+    // På Mac ansluts delningen i Finder och syns sedan bland diskarna.
+    if !cfg!(windows) {
+        return None;
+    }
     let namn = sokvag.trim().trim_matches('"').strip_prefix(r"\\")?;
     let namn = namn.strip_suffix('\\').unwrap_or(namn);
     let tecken_ok = |t: char| t.is_alphanumeric() || "-_.".contains(t);
@@ -173,7 +176,7 @@ pub fn valj(sokvag: &str, enheter: &[Enhet], lager: &Lager) -> Result<Mapp, Text
     lager.kontrollera(&kalla)?;
     let sokvag = sokvag.display().to_string();
     Ok(Mapp {
-        volym: bokstav(&sokvag).and_then(|b| enhet(b, enheter)?.volym),
+        volym: disk(&sokvag).and_then(|disk| enhet(disk, enheter)?.volym),
         sokvag,
     })
 }
@@ -182,47 +185,56 @@ pub fn valj(sokvag: &str, enheter: &[Enhet], lager: &Lager) -> Result<Mapp, Text
 /// meddelande om sökvägen har ändrats.
 pub fn hitta(mapp: &Mapp, enheter: &[Enhet]) -> Result<(PathBuf, Option<Text>), Text> {
     let sokvag = tolka(&mapp.sokvag)?;
-    let (Some(volym), Some(bokstav)) = (mapp.volym, bokstav(&mapp.sokvag)) else {
+    let (Some(volym), Some(forut)) = (mapp.volym, disk(&mapp.sokvag)) else {
         return Ok((sokvag, None));
     };
-    let nuvarande = enhet(bokstav, enheter);
+    let nuvarande = enhet(forut, enheter);
     if nuvarande.is_some_and(|e| e.volym == Some(volym)) {
         return Ok((sokvag, None));
     }
     let samma: Vec<_> = enheter.iter().filter(|e| e.volym == Some(volym)).collect();
     match samma[..] {
         [ny] => {
-            let flyttad = format!("{}{}", ny.bokstav, &mapp.sokvag[1..]);
+            let rest = &mapp.sokvag[forut.len()..];
+            let flyttad = ny.rot().join(rest.trim_start_matches(MAIN_SEPARATOR));
+            let (nu, visas) = (ny.disk(), flyttad.display());
             let meddelande = Text::av(|s| {
-                skriv!(
-                    s,
-                    "Disken har bytt bokstav från {bokstav}: till {}:. {flyttad} används.",
-                    "The drive letter has changed from {bokstav}: to {}:. {flyttad} is used.",
-                    ny.bokstav
-                )
+                if cfg!(windows) {
+                    skriv!(
+                        s,
+                        "Disken har bytt bokstav från {forut} till {nu}. {visas} används.",
+                        "The drive letter has changed from {forut} to {nu}. {visas} is used."
+                    )
+                } else {
+                    skriv!(
+                        s,
+                        "Disken har bytt plats från {forut} till {nu}. {visas} används.",
+                        "The drive has moved from {forut} to {nu}. {visas} is used."
+                    )
+                }
             });
-            Ok((flyttad.into(), Some(meddelande)))
+            Ok((flyttad, Some(meddelande)))
         }
         [] if nuvarande.is_some() => Err(Text::av(|s| {
             skriv!(
                 s,
-                "En annan disk än den som valdes finns nu på {bokstav}:",
-                "A different drive than the selected one is now at {bokstav}:"
+                "En annan disk än den som valdes finns nu på {forut}",
+                "A different drive than the selected one is now at {forut}"
             )
         })),
         [] => Err(Text::av(|s| {
             skriv!(
                 s,
-                "Disken {bokstav}: är inte ansluten",
-                "Drive {bokstav}: is not connected"
+                "Disken {forut} är inte ansluten",
+                "Drive {forut} is not connected"
             )
         })),
         _ => Err(Text::av(|s| {
             skriv!(
                 s,
-                "Flera anslutna diskar har samma serienummer som {bokstav}:. \
+                "Flera anslutna diskar har samma serienummer som {forut}. \
                  Koppla från den som inte ska jämföras.",
-                "Several connected drives have the same serial number as {bokstav}:. \
+                "Several connected drives have the same serial number as {forut}. \
                  Disconnect the one that should not be compared."
             )
         })),
@@ -231,17 +243,29 @@ pub fn hitta(mapp: &Mapp, enheter: &[Enhet]) -> Result<(PathBuf, Option<Text>), 
 
 /// Läser en sökväg som användaren har skrivit eller klistrat in.
 fn tolka(text: &str) -> Result<PathBuf, Text> {
-    let mut text = text.trim().trim_matches('"').replace('/', "\\");
-    // `D:` betyder annars den mapp som råkar vara aktuell på disken.
-    if text.len() == 2 && text.ends_with(':') {
-        text.push('\\');
-    }
+    let text = text.trim().trim_matches('"');
+    #[cfg(windows)]
+    let text = {
+        let mut text = text.replace('/', "\\");
+        // `D:` betyder annars den mapp som råkar vara aktuell på disken.
+        if text.len() == 2 && text.ends_with(':') {
+            text.push('\\');
+        }
+        text
+    };
     let sokvag = PathBuf::from(text);
     if !sokvag.is_absolute() {
-        return Err(Text::ny(
-            "Skriv hela sökvägen, till exempel D:\\Bilder eller \\\\server\\delning",
-            "Type the full path, for example D:\\Pictures or \\\\server\\share",
-        ));
+        return Err(if cfg!(windows) {
+            Text::ny(
+                "Skriv hela sökvägen, till exempel D:\\Bilder eller \\\\server\\delning",
+                "Type the full path, for example D:\\Pictures or \\\\server\\share",
+            )
+        } else {
+            Text::ny(
+                "Skriv hela sökvägen, till exempel /Volumes/Foton/Bilder",
+                "Type the full path, for example /Volumes/Photos/Pictures",
+            )
+        });
     }
     Ok(sokvag)
 }
@@ -258,12 +282,23 @@ pub fn oppningsfel(sokvag: &Path, orsak: &Lasfel) -> Text {
     })
 }
 
-fn bokstav(sokvag: &str) -> Option<char> {
-    let mut tecken = sokvag.chars();
-    let bokstav = tecken.next().filter(char::is_ascii_alphabetic)?;
-    (tecken.next() == Some(':')).then(|| bokstav.to_ascii_uppercase())
+/// Disken i en sökväg, som `Enhet::disk` skriver den.
+#[cfg(windows)]
+fn disk(sokvag: &str) -> Option<&str> {
+    let disk = sokvag.get(..2)?;
+    (disk.ends_with(':') && disk.starts_with(|b: char| b.is_ascii_alphabetic())).then_some(disk)
 }
 
-fn enhet(bokstav: char, enheter: &[Enhet]) -> Option<&Enhet> {
-    enheter.iter().find(|e| e.bokstav == bokstav)
+/// Allt utanför /Volumes ligger på startdisken.
+#[cfg(not(windows))]
+fn disk(sokvag: &str) -> Option<&str> {
+    let Some(rest) = sokvag.strip_prefix("/Volumes/") else {
+        return sokvag.get(..1).filter(|rot| *rot == "/");
+    };
+    let namn = rest.split('/').next().unwrap_or_default();
+    sokvag.get(.."/Volumes/".len() + namn.len())
+}
+
+fn enhet<'a>(disk: &str, enheter: &'a [Enhet]) -> Option<&'a Enhet> {
+    enheter.iter().find(|e| e.disk().eq_ignore_ascii_case(disk))
 }

@@ -4,9 +4,10 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use karna::filter::Filter;
+#[cfg(windows)]
 use karna::text::Text;
 use karna::volym::{Enhet, Enhetstyp};
-use testdata::{Minneskalla, Testmapp, AR_2010, AR_2025, BILD_1, BILD_2};
+use testdata::{nativ, Minneskalla, Testmapp, AR_2010, AR_2025, BILD_1, BILD_2};
 use tjanst::korning::{kor, Sammanfattning, Styrning, Utfall};
 use tjanst::lager::Lager;
 use tjanst::mappval::{hitta, start, valj, visa};
@@ -151,7 +152,7 @@ fn mapplistan_visar_bara_mappar() {
 #[test]
 fn felaktiga_sokvagar_forklaras() {
     let app = Testmapp::ny();
-    for text in ["", "Bilder", "\\Bilder", "C:Bilder"] {
+    for text in ["", "Bilder", "\\Bilder", "C:Bilder", "Volumes/Foton"] {
         assert!(
             visa(text).unwrap_err().sv.contains("hela sökvägen"),
             "{text}"
@@ -159,9 +160,11 @@ fn felaktiga_sokvagar_forklaras() {
     }
     let saknas = app.rot().join("saknas").display().to_string();
     assert!(visa(&saknas).unwrap_err().sv.contains("Hittades inte"));
+    #[cfg(windows)]
     assert!(visa("c:").is_ok_and(|v| v.sokvag == "c:\\" && v.upp.is_none()));
 }
 
+#[cfg(windows)]
 fn enhet(bokstav: char, volym: Option<u32>) -> Enhet {
     Enhet {
         bokstav,
@@ -171,6 +174,7 @@ fn enhet(bokstav: char, volym: Option<u32>) -> Enhet {
     }
 }
 
+#[cfg(windows)]
 #[test]
 fn disken_kanns_igen_pa_serienumret() {
     let vald = Mapp {
@@ -193,6 +197,7 @@ fn disken_kanns_igen_pa_serienumret() {
         .contains("Flera"));
 }
 
+#[cfg(windows)]
 #[test]
 fn mappvaljaren_borjar_pa_systemdisken() {
     let mut namngiven = enhet('D', Some(1));
@@ -225,6 +230,60 @@ fn mappvaljaren_borjar_pa_systemdisken() {
     assert_eq!(start(None, &[], &enheter).sokvag, "D:\\");
 }
 
+#[cfg(not(windows))]
+fn enhet(rot: &str, volym: u32) -> Enhet {
+    Enhet {
+        rot: rot.into(),
+        namn: String::new(),
+        typ: Enhetstyp::Flyttbar,
+        volym: Some(volym),
+    }
+}
+
+#[cfg(not(windows))]
+#[test]
+fn disken_kanns_igen_pa_numret() {
+    let vald = |sokvag: &str| Mapp {
+        sokvag: sokvag.to_owned(),
+        volym: Some(7),
+    };
+    let foton = vald("/Volumes/Foton/Bilder");
+    let start = enhet("/", 1);
+    let samma = hitta(&foton, &[start.clone(), enhet("/Volumes/Foton", 7)]).unwrap();
+    assert_eq!(samma, ("/Volumes/Foton/Bilder".into(), None));
+
+    let ny = enhet("/Volumes/Foton 1", 7);
+    for vald in [foton.clone(), vald("/Volumes/Foton/Bilder")] {
+        let (flyttad, text) = hitta(&vald, &[start.clone(), ny.clone()]).unwrap();
+        assert_eq!(flyttad, Path::new("/Volumes/Foton 1/Bilder"));
+        assert!(text.unwrap().sv.contains("från /Volumes/Foton till"));
+    }
+    let fel = |enheter: &[Enhet]| hitta(&foton, enheter).unwrap_err();
+    // Mappen kan finnas kvar på startdisken fast disken är borta.
+    assert!(fel(std::slice::from_ref(&start))
+        .sv
+        .contains("inte ansluten"));
+    assert!(fel(&[enhet("/Volumes/Foton", 2)]).sv.contains("annan disk"));
+    assert!(fel(&[ny, enhet("/Volumes/B", 7)]).sv.contains("Flera"));
+
+    let hemma = Mapp {
+        sokvag: "/Users/prov/Bilder".to_owned(),
+        volym: Some(1),
+    };
+    assert_eq!(hitta(&hemma, &[start]).unwrap().1, None);
+}
+
+#[cfg(not(windows))]
+#[test]
+fn mappvaljaren_borjar_i_hemmappen() {
+    let enheter = [enhet("/", 1), enhet("/Volumes/Foton", 2)];
+    let svar = start(Some("/Users/prov".to_owned()), &[], &enheter);
+    assert_eq!(svar.sokvag, "/Users/prov");
+    let genvagar: Vec<_> = svar.genvagar.iter().map(|g| &*g.sokvag).collect();
+    assert_eq!(genvagar, ["/", "/Volumes/Foton"]);
+    assert_eq!(start(None, &[], &enheter).sokvag, "/");
+}
+
 #[test]
 fn profil_fran_aldre_version_gar_att_oppna() {
     let app = Testmapp::ny();
@@ -241,13 +300,13 @@ fn profil_fran_aldre_version_gar_att_oppna() {
 #[test]
 fn tradet_visar_mappar_fran_bada_sidor() {
     let a = Minneskalla::default()
-        .med("Foto\\Fest\\x", b"")
-        .med("foto\\Resa\\x", b"")
-        .med("@eaDir\\x", b"")
+        .med("Foto/Fest/x", b"")
+        .med("foto/Resa/x", b"")
+        .med("@eaDir/x", b"")
         .med("bild.jpg", b"");
     let b = Minneskalla::default()
-        .med("FOTO\\fest\\x", b"")
-        .med("Bara B\\x", b"");
+        .med("FOTO/fest/x", b"")
+        .med("Bara B/x", b"");
     let filter = Filter::default();
     let rot = [String::new()];
     let overst = grenar(&a, &b, &filter, "", &rot, &rot);
@@ -259,7 +318,7 @@ fn tradet_visar_mappar_fran_bada_sidor() {
     let under = grenar(&a, &b, &filter, &foto.nyckel, &foto.a, &foto.b);
     let nycklar: Vec<_> = under.mappar.iter().map(|g| g.nyckel.as_str()).collect();
     assert_eq!(nycklar, ["foto\\fest", "foto\\resa"]);
-    assert_eq!(under.mappar[0].b, ["FOTO\\fest"]);
+    assert_eq!(under.mappar[0].b, [nativ("FOTO\\fest")]);
 }
 
 #[test]
@@ -268,13 +327,16 @@ fn tradet_lamnar_aldrig_den_valda_mappen() {
     let vald = a.mapp("vald");
     a.mapp("hemlig");
     let kalla = karna::kalla::Diskkalla::ny(&vald).unwrap();
-    for ut in ["..", "C:\\", "\\", "x\\..\\.."] {
+    for ut in ["..", "C:\\", "\\", "x\\..\\.."].map(nativ) {
+        if cfg!(not(windows)) && ut.starts_with("C:") {
+            continue;
+        }
         let svar = grenar(
             &kalla,
             &b.kalla(),
             &Filter::default(),
             "",
-            &[ut.into()],
+            std::slice::from_ref(&ut),
             &[],
         );
         assert_eq!(svar.mappar, [], "{ut}");
@@ -351,6 +413,7 @@ fn avbryt_ger_inget_delresultat() {
 }
 
 /// `BILDSYNK_DELNING` är en delad mapp på den här datorn, som en NAS.
+#[cfg(windows)]
 #[test]
 fn delade_mappar_pa_en_nas_visas() {
     let app = Lager::ny("finns inte".into());

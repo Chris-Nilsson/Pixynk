@@ -8,7 +8,7 @@ on:
       vad:
         description: Vad som ska köras
         type: choice
-        options: [windows, karna-mac, riskprov-mac, riskprov-mac-nat, smbprov-mac]
+        options: [windows, mac, riskprov-mac, riskprov-mac-nat, smbprov-mac]
         default: windows
 
 permissions:
@@ -60,9 +60,9 @@ jobs:
       - name: Prov
         run: bash verktyg/mac/smbprov.sh
 
-  # Etapp 1 för Mac: kärnan, som jämför och visar bilder.
-  karna-mac:
-    if: inputs.vad == 'karna-mac'
+  # Etapp 1 för Mac: kärnan, som jämför och visar bilder. Etapp 2: kopieringen.
+  mac:
+    if: inputs.vad == 'mac'
     strategy:
       fail-fast: false
       matrix:
@@ -88,39 +88,40 @@ jobs:
           tar -xzf "$fil" -C "$RUNNER_TEMP"
           echo "BILDSYNK_EXIFTOOL=$RUNNER_TEMP/Image-ExifTool-13.68" >> "$GITHUB_ENV"
 
+      - name: Hämta rclone med låst kontrollsumma
+        run: |
+          fil="$RUNNER_TEMP/rclone.zip"
+          curl -sSfL --retry 3 --proto '=https' --proto-redir '=https' -o "$fil" https://github.com/rclone/rclone/releases/download/v1.76.1/rclone-v1.76.1-osx-arm64.zip
+          echo "f8a11796fca19cf93e8f2ea9975c63ce976b48975af3f3ccf734441479eac292  $fil" | shasum -a 256 -c -
+          unzip -q "$fil" -d "$RUNNER_TEMP"
+          echo "BILDSYNK_RCLONE=$RUNNER_TEMP/rclone-v1.76.1-osx-arm64" >> "$GITHUB_ENV"
+
+      # En delad mapp på den tillfälliga datorn får vara NAS i proven, och en
+      # skivavbild får vara ett minneskort.
+      - name: Dela en mapp och skapa en exFAT-disk
+        run: bash verktyg/mac/provdiskar.sh
+
       - name: Kodkontroll
-        run: cargo clippy --locked -p karna -p testdata --all-targets -- -D warnings
+        run: cargo clippy --locked --workspace --exclude pixynk --all-targets -- -D warnings
 
       - name: Tester
-        run: cargo test --locked -p karna --no-fail-fast
+        run: cargo test --locked --workspace --exclude pixynk --no-fail-fast
 
-      # Kraschar ett prov syns inte de andra provens svar. Kör dem ett och ett.
-      - name: Visa vad som gick fel
-        if: failure()
-        run: |
-          for prov in $(cargo test --locked -p karna --test visning -- --list 2>/dev/null | sed -n 's/: test$//p'); do
-            cargo test --locked -q -p karna --test visning -- --nocapture --exact "$prov" 2>&1 | tail -40 || true
-          done
-          sleep 10
-          for rapport in ~/Library/Logs/DiagnosticReports/*.ips; do
-            python3 - "$rapport" <<'PY' || true
-          import json, sys
-          rapport = json.loads(open(sys.argv[1]).read().split("\n", 1)[1])
-          print(rapport.get("asi"), rapport.get("termination"))
-          for trad in rapport["threads"]:
-              if trad.get("triggered"):
-                  for ram in trad["frames"][:25]:
-                      print(" ", rapport["usedImages"][ram["imageIndex"]].get("name"), ram.get("symbol"))
-          PY
-          done
-
-      # Läsningen förbi minnet måste fungera även på minneskort och USB-diskar.
+      # Flytt, kopiering, ångra och läsning förbi minnet måste fungera även på
+      # minneskort och på NAS. Låsta filer och länkar går inte att göra där.
       - name: Tester på en exFAT-disk
         if: ${{ !cancelled() }}
-        run: |
-          hdiutil create -quiet -size 300m -fs ExFAT -volname PROV "$RUNNER_TEMP/exfat.dmg"
-          hdiutil attach -quiet "$RUNNER_TEMP/exfat.dmg"
-          TMPDIR=/Volumes/PROV cargo test --locked -p karna --lib -- system:: kalla:: exiftool::
+        run: &annan_disk |
+          utan="--skip lank --skip last --skip slutar_svara --skip som_inte_gar_att_flytta --skip byta_tillbaka --skip sista_kopian --skip natverket"
+          TMPDIR="$PLATS" cargo test --locked --no-fail-fast -p karna -p kopiera --lib -- --test-threads=4 $utan
+        env:
+          PLATS: /Volumes/PROV
+
+      - name: Tester på en nätverksmapp
+        if: ${{ !cancelled() }}
+        run: *annan_disk
+        env:
+          PLATS: ${{ runner.temp }}/nas/prov
 
   windows:
     if: inputs.vad == 'windows'

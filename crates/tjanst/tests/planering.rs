@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use karna::plan::Till;
-use testdata::{Testmapp, AR_2010, AR_2025, BILD_1, BILD_2};
+use testdata::{nativ, Testmapp, AR_2010, AR_2025, BILD_1, BILD_2};
 use tjanst::granskning::Kategori;
 use tjanst::korning::{kor, Plats, Styrning, Svar, Utfall};
 use tjanst::lager::{Lager, Sida};
@@ -57,7 +57,7 @@ fn planen_beskriver_filerna_som_de_jamfordes() {
     let svar = jamfor(a.rot(), b.rot());
     let fore = (a.avbild(), b.avbild());
     let valda = [
-        val(&svar, r"Öland\ny.jpg", Till::Malet),
+        val(&svar, &nativ(r"Öland\ny.jpg"), Till::Malet),
         val(&svar, "olika.jpg", Till::Kallan),
         val(&svar, "bara mål.jpg", Till::Kallan),
     ];
@@ -87,7 +87,10 @@ fn planen_beskriver_filerna_som_de_jamfordes() {
     let [ny, olika, mal] = &plan.poster[..] else {
         panic!("{plan:?}");
     };
-    assert_eq!((&*ny.sokvag, ny.till), (r"Öland\ny.jpg", Till::Malet));
+    assert_eq!(
+        (&*ny.sokvag, ny.till),
+        (&*nativ(r"Öland\ny.jpg"), Till::Malet)
+    );
     assert_eq!((ny.fil.storlek, ny.ersatter), (BILD_1.len() as u64, None));
     let tid = |sekunder: u64| (sekunder + 11_644_473_600) * 10_000_000;
     assert_eq!(ny.fil.andrad, tid(AR_2010));
@@ -154,9 +157,9 @@ fn filer_som_ser_likadana_ut_kopieras_aldrig_men_kan_flyttas() {
     assert_eq!((s.rader.len(), s.ser_likadana_ut), (1, 2));
     let lika = svar.lika(0);
     let namn: Vec<_> = lika.iter().map(|fil| &*fil.sokvag).collect();
-    assert_eq!(namn, [r"m\lika.jpg", r"m\Namn.txt"]);
+    assert_eq!(namn, [nativ(r"m\lika.jpg"), nativ(r"m\Namn.txt")]);
     assert_eq!((lika[0].bild, &lika[0].nekas), ([true, true], &None));
-    assert_eq!(lika[1].sokvag_b.as_deref(), Some(r"m\namn.TXT"));
+    assert_eq!(lika[1].sokvag_b.as_deref(), Some(&*nativ(r"m\namn.TXT")));
     // Namn som bara skiljer i stora och små bokstäver är samma fil.
     assert!(lika[1].nekas.is_none());
     assert!(svar.lika(1).is_empty());
@@ -186,8 +189,8 @@ fn filer_som_ser_likadana_ut_kopieras_aldrig_men_kan_flyttas() {
     assert_eq!(
         poster,
         [
-            (r"m\lika.jpg", Till::Kallan, None),
-            (r"m\lika.jpg", Till::Malet, None)
+            (&*nativ(r"m\lika.jpg"), Till::Kallan, None),
+            (&*nativ(r"m\lika.jpg"), Till::Malet, None)
         ]
     );
 }
@@ -199,16 +202,19 @@ fn en_tom_mapp_kan_kopieras_men_inte_laggas_i_papperskorgen() {
     a.skriv("bild.jpg", BILD_1, AR_2010);
     b.skriv(r"Bilder\bild.jpg", BILD_1, AR_2010);
     let svar = jamfor(a.rot(), b.rot());
-    let host = val(&svar, r"Familj\Höst", Till::Malet);
+    let host = val(&svar, &nativ(r"Familj\Höst"), Till::Malet);
     let bild = val(&svar, "bild.jpg", Till::Malet);
     let plan = plan(&svar, 0, &[host, bild]).unwrap();
     let poster: Vec<_> = (plan.poster.iter())
         .map(|post| (&*post.sokvag, post.mapp))
         .collect();
-    assert_eq!(poster, [(r"Familj\Höst", true), ("bild.jpg", false)]);
+    assert_eq!(
+        poster,
+        [(&*nativ(r"Familj\Höst"), true), ("bild.jpg", false)]
+    );
     let lager = Lager::ny(ut.rot().join("se.bildsynk.app"));
     lager.tillat_papperskorg(&svar.profil.par[0], true).unwrap();
-    let host = val(&svar, r"Familj\Höst", Till::Kallan);
+    let host = val(&svar, &nativ(r"Familj\Höst"), Till::Kallan);
     let fel = tillaten_flytt(&svar, &lager, 0, &[host]).unwrap_err();
     assert!(fel.sv.contains("tom mapp"), "{}", fel.sv);
 }
