@@ -1,0 +1,36 @@
+Licenser för Pixynk / Licenses for Pixynk
+=========================================
+
+Pixynk.txt
+  Pixynks egen kod, MIT-licens. Copyright (c) 2026 Christian Nilsson.
+  Pixynk's own code, MIT license.
+
+Rust-bibliotek.txt
+  Licenserna för alla Rust-bibliotek som ingår i pixynk.exe, med texterna ur
+  bibliotekens egna paket.
+  The licenses of all Rust libraries included in pixynk.exe.
+
+rclone.txt, rclone-bibliotek.txt
+  rclone 1.76.1 (mappen rclone), som kopierar filerna. MIT-licens. Det andra
+  dokumentet har licenserna för Go-modulerna som ingår i rclone.exe.
+  Källkod / Source: https://github.com/rclone/rclone/tree/v1.76.1
+  rclone copies the files. The second file has the licenses of the Go modules
+  included in rclone.exe.
+
+ExifTool.txt, Strawberry-Perl.zip
+  ExifTool 13.68 av Phil Harvey (mappen exiftool), som läser RAW-filer, i
+  Oliver Betz paket för Windows. Paketet består av:
+  - ExifTool, fri programvara med samma villkor som Perl (Artistic License
+    eller GNU GPL). Källkoden är skriptet exiftool_files\exiftool.pl och
+    biblioteken i exiftool_files\lib. https://exiftool.org/
+  - Strawberry Perl, med licenserna i Strawberry-Perl.zip.
+    https://strawberryperl.com/
+  - En liten startfil av Oliver Betz under CC0.
+    https://oliverbetz.de/pages/Artikel/ExifTool-for-Windows
+  ExifTool.txt är licenstexten som följer med paketet.
+  ExifTool reads RAW files. ExifTool is free software under the same terms as
+  Perl itself. The package also contains Strawberry Perl and a small launcher
+  under CC0.
+
+Pixynk ändrar inget i rclone eller ExifTool. Båda används som de levereras.
+Pixynk does not change rclone or ExifTool. Both are used as delivered.

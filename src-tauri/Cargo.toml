@@ -1,0 +1,31 @@
+[package]
+name = "pixynk"
+description = "Compare, sync and verify photo folders"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[build-dependencies]
+tauri-build = { version = "=2.8.0", default-features = false }
+
+[dependencies]
+karna = { path = "../crates/karna" }
+kopiera = { path = "../crates/kopiera" }
+serde = { version = "1", features = ["derive"] }
+tauri = { version = "=2.13.0", default-features = false, features = ["wry", "common-controls-v6"] }
+tjanst = { path = "../crates/tjanst" }
+# Samma version som Tauri och karna redan använder. Behövs för notiserna.
+windows = { version = "=0.62.2", features = [
+    "Data_Xml_Dom",
+    "Foundation_Collections",
+    "UI_Notifications",
+    "Win32_System_Registry",
+] }
+
+[dev-dependencies]
+testdata = { path = "../crates/testdata" }
+
+[lints]
+workspace = true

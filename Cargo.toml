@@ -1,0 +1,21 @@
+[workspace]
+resolver = "2"
+members = ["crates/karna", "crates/kopiera", "crates/testdata", "crates/tjanst", "src-tauri"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.100"
+publish = false
+license = "MIT"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+disallowed_methods = "deny"
+disallowed_types = "deny"
+
+[profile.release]
+strip = true
+lto = "thin"

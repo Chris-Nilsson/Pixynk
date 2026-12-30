@@ -1,0 +1,27 @@
+# Appen får bara läsa. Undantag tillåts bara i de filer som räknas upp i
+# verktyg/kontrollera_skrivskydd.py.
+disallowed-methods = [
+  { path = "std::fs::write", reason = "Pixynk får bara läsa" },
+  { path = "std::fs::rename", reason = "Pixynk får bara läsa" },
+  { path = "std::fs::copy", reason = "Pixynk får bara läsa" },
+  { path = "std::fs::remove_file", reason = "Pixynk får bara läsa" },
+  { path = "std::fs::remove_dir", reason = "Pixynk får bara läsa" },
+  { path = "std::fs::remove_dir_all", reason = "Pixynk får bara läsa" },
+  { path = "std::fs::create_dir", reason = "Pixynk får bara läsa" },
+  { path = "std::fs::create_dir_all", reason = "Pixynk får bara läsa" },
+  { path = "std::fs::hard_link", reason = "Pixynk får bara läsa" },
+  { path = "std::fs::set_permissions", reason = "Pixynk får bara läsa" },
+  { path = "std::fs::File::create", reason = "Pixynk får bara läsa" },
+  { path = "std::fs::File::create_new", reason = "Pixynk får bara läsa" },
+  { path = "std::fs::File::options", reason = "Pixynk får bara läsa" },
+  { path = "std::fs::File::set_len", reason = "Pixynk får bara läsa" },
+  { path = "std::fs::File::set_modified", reason = "Pixynk får bara läsa" },
+  { path = "std::fs::File::set_times", reason = "Pixynk får bara läsa" },
+  { path = "std::fs::File::set_permissions", reason = "Pixynk får bara läsa" },
+  { path = "std::process::Command::new", reason = "Pixynk får bara läsa" },
+]
+
+disallowed-types = [
+  { path = "std::fs::OpenOptions", reason = "Pixynk får bara läsa" },
+  { path = "std::fs::DirBuilder", reason = "Pixynk får bara läsa" },
+]

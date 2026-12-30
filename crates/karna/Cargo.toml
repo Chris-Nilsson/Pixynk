@@ -1,0 +1,43 @@
+[package]
+name = "karna"
+description = "Pixynks kärna: läser och jämför mappar, utan beroende till Tauri"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+kamadak-exif = { version = "=0.6.2", default-features = false }
+serde = { version = "1", features = ["derive"] }
+# Samma version som Tauri redan använder. Behövs för gränssnitten i Windows som
+# avkodar bilder och film.
+windows = { version = "=0.62.2", features = [
+    "Win32_Graphics_Imaging",
+    "Win32_Media_MediaFoundation",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Variant",
+] }
+# Behövs av `implement`, som gör strömmen i avkodning.rs.
+windows-core = "=0.62.2"
+windows-sys = { version = "=0.101.0", features = [
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_NetworkManagement_NetManagement",
+    "Win32_Security",
+    "Win32_Security_Cryptography",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_Power",
+    "Win32_System_Time",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+] }
+
+[dev-dependencies]
+testdata = { path = "../testdata" }
+
+[lints]
+workspace = true

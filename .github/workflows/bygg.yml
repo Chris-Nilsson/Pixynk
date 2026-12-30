@@ -1,0 +1,167 @@
+name: Bygg och testa
+
+on:
+  # Bygget startas bara på begäran, för en hel version i taget.
+  # main flyttas bara fram till en gren som redan har byggts.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bygg-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Kontrollera biblioteken innan de hämtas
+        run: |
+          python verktyg/kontrollera_alder.py
+          if ($LASTEXITCODE) { exit 1 }
+          python verktyg/kontrollera_skrivskydd.py
+
+      - name: Hämta cargo-deny och TypeScript med låst kontrollsumma
+        run: |
+          function Hamta($adress, $summa, $mapp) {
+            $fil = Join-Path $env:RUNNER_TEMP "$mapp.tgz"
+            Invoke-WebRequest $adress -OutFile $fil
+            if ((Get-FileHash $fil -Algorithm SHA256).Hash -ne $summa) { throw "Fel kontrollsumma: $adress" }
+            $ut = New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP $mapp)
+            & "$env:SystemRoot\System32\tar.exe" -xzf $fil -C $ut
+            if ($LASTEXITCODE) { throw "Kunde inte packa upp $adress" }
+          }
+          Hamta 'https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/cargo-deny-0.22.3-x86_64-pc-windows-msvc.tar.gz' '244ce1116e926a0c16dec32fffcaac92f6580c14768c8609c3be6861291d724c' 'cargo-deny'
+          Hamta 'https://registry.npmjs.org/@typescript/typescript-win32-x64/-/typescript-win32-x64-7.0.2.tgz' '61fc4e141d2bc687db580e71bbfa63b9c209f0310645d82ca1b457eb3a24fd19' 'typescript'
+
+      - name: Hämta ExifTool med låst kontrollsumma
+        run: |
+          $fil = Join-Path $env:RUNNER_TEMP 'exiftool.zip'
+          # SourceForge skickar vidare till en spegel bara för program som curl.
+          & "$env:SystemRoot\System32\curl.exe" -sSfL --retry 3 --proto '=https' --proto-redir '=https' -o $fil 'https://sourceforge.net/projects/exiftool/files/exiftool-13.68_64.zip/download'
+          if ($LASTEXITCODE) { throw 'ExifTool kunde inte hämtas' }
+          if ((Get-FileHash $fil -Algorithm SHA256).Hash -ne '5a8826d52ecbf52147ad97326b00b35e00168b83fa068931f11be3984295b7bf') { throw 'Fel kontrollsumma: ExifTool' }
+          Expand-Archive $fil $env:RUNNER_TEMP
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "([\d.]+)"').Matches[0].Groups[1].Value
+          $app = New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP "app\Pixynk $version")
+          "BILDSYNK_VERSION=$version" >> $env:GITHUB_ENV
+          Move-Item "$env:RUNNER_TEMP\exiftool-13.68_64" "$app\exiftool"
+          Move-Item "$app\exiftool\exiftool(-k).exe" "$app\exiftool\exiftool.exe"
+          "BILDSYNK_EXIFTOOL=$app\exiftool" >> $env:GITHUB_ENV
+          "BILDSYNK_APP=$app" >> $env:GITHUB_ENV
+
+      - name: Hämta rclone med låst kontrollsumma
+        run: |
+          $fil = Join-Path $env:RUNNER_TEMP 'rclone.zip'
+          Invoke-WebRequest 'https://github.com/rclone/rclone/releases/download/v1.76.1/rclone-v1.76.1-windows-amd64.zip' -OutFile $fil
+          if ((Get-FileHash $fil -Algorithm SHA256).Hash -ne 'dd427474e0cdb8bf1461c742340c893f153ec7bede92e5c1c80659248ec1dfa8') { throw 'Fel kontrollsumma: rclone' }
+          Expand-Archive $fil $env:RUNNER_TEMP
+          $rclone = New-Item -ItemType Directory "$env:BILDSYNK_APP\rclone"
+          Copy-Item "$env:RUNNER_TEMP\rclone-v1.76.1-windows-amd64\rclone.exe" $rclone
+          Copy-Item crates/kopiera/rclone-licens.txt "$rclone\licens.txt"
+          "BILDSYNK_RCLONE=$rclone" >> $env:GITHUB_ENV
+
+      - name: Sök efter kända säkerhetshål
+        run: |
+          $deny = Get-ChildItem "$env:RUNNER_TEMP\cargo-deny" -Recurse -Filter cargo-deny.exe
+          & $deny.FullName --locked check advisories bans sources
+
+      - name: Bygg gränssnittet
+        run: |
+          & "$env:RUNNER_TEMP\typescript\package\lib\tsc.exe" -p ui
+
+      - name: Kodkontroll
+        run: |
+          cargo fmt --all --check
+          if ($LASTEXITCODE) { exit 1 }
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+
+      # Vanliga Windows har Media Foundation, men inte Windows Server.
+      - name: Lägg till Media Foundation för att prova film
+        run: |
+          $svar = Install-WindowsFeature Server-Media-Foundation
+          if (-not $svar.Success -or $svar.RestartNeeded -ne 'No') { throw "Media Foundation: $($svar | Out-String)" }
+
+      # En delad mapp på den tillfälliga datorn får vara NAS i proven.
+      - name: Dela en mapp för att prova nätverket
+        run: |
+          $mapp = New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'delad')
+          New-Item -ItemType File -Path "$mapp\olika.jpg" -Value 'gammal' | Out-Null
+          New-SmbShare -Name bildsynkprov -Path $mapp -FullAccess "$env:COMPUTERNAME\$env:USERNAME" | Out-Host
+          if (-not (Test-Path '\\localhost\bildsynkprov\olika.jpg')) { throw 'Den delade mappen går inte att nå' }
+          'BILDSYNK_DELNING=\\localhost\bildsynkprov' >> $env:GITHUB_ENV
+
+      # Papperskorgen får aldrig flytta en fil till en annan disk.
+      - name: Skapa en liten disk för att prova flytt mellan diskar
+        run: |
+          if (Test-Path 'G:\') { throw 'G: används redan' }
+          $disk = Join-Path $env:RUNNER_TEMP 'annan.vhdx'
+          @"
+          create vdisk file="$disk" maximum=64 type=expandable
+          select vdisk file="$disk"
+          attach vdisk
+          create partition primary
+          format fs=ntfs quick
+          assign letter=G
+          "@ | diskpart | Out-Host
+          if (-not (Test-Path 'G:\')) { throw 'G: kunde inte skapas' }
+          New-Item -ItemType Directory 'G:\annan' | Out-Null
+          'BILDSYNK_ANNAN_DISK=G:\annan' >> $env:GITHUB_ENV
+
+      - name: Tester
+        run: cargo test --locked --workspace
+
+      - name: Bygg appen
+        run: cargo build --locked --release -p pixynk --features tauri/custom-protocol
+
+      - name: Lägg appen bredvid ExifTool och rclone
+        run: Copy-Item target/release/pixynk.exe $env:BILDSYNK_APP
+
+      - name: Lägg licenserna bredvid appen
+        run: |
+          $mapp = New-Item -ItemType Directory "$env:BILDSYNK_APP\Licenser"
+          Copy-Item LICENSE "$mapp\Pixynk.txt"
+          python verktyg/licenser.py "$mapp\Rust-bibliotek.txt"
+          if ($LASTEXITCODE) { exit 1 }
+          Copy-Item crates/kopiera/rclone-licens.txt "$mapp\rclone.txt"
+          Copy-Item crates/kopiera/rclone-bibliotek.txt "$mapp\rclone-bibliotek.txt"
+          Copy-Item "$env:BILDSYNK_APP\exiftool\exiftool_files\LICENSE" "$mapp\ExifTool.txt"
+          Copy-Item "$env:BILDSYNK_APP\exiftool\exiftool_files\Licenses_Strawberry_Perl.zip" "$mapp\Strawberry-Perl.zip"
+          Copy-Item verktyg/LASMIG.txt "$mapp\LÄS MIG.txt"
+
+      - name: Provkör appen
+        run: ./verktyg/prova_appen.ps1 -App "$env:BILDSYNK_APP\pixynk.exe"
+
+      - name: Prova mappval, profil och jämförelse i fönstret
+        run: ./verktyg/prova_fonstret.ps1 -App "$env:BILDSYNK_APP\pixynk.exe"
+
+      - name: Prova kopieringen i fönstret, utan nätverk
+        run: ./verktyg/prova_kopiera.ps1 -App "$env:BILDSYNK_APP\pixynk.exe"
+
+      - name: Prova schemat, notiserna och Verifiera
+        run: ./verktyg/prova_schema.ps1 -App "$env:BILDSYNK_APP\pixynk.exe"
+
+      - name: Kontrollsummor
+        run: Get-FileHash "$env:BILDSYNK_APP\pixynk.exe" -Algorithm SHA256 | Format-List
+
+      # Även om ett prov faller, så att felet går att undersöka.
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pixynk-${{ env.BILDSYNK_VERSION }}
+          path: ${{ runner.temp }}/app
+          if-no-files-found: error
+          retention-days: 14
