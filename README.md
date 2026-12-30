@@ -37,15 +37,15 @@ The app is in Swedish and English, and follows the language you pick in the app.
 ## Download and run
 
 Pixynk is built by GitHub Actions. Unzip the whole `Pixynk <version>` folder.
-`pixynk.exe` sits next to `exiftool`, needed for RAW files, and `rclone`, which
+`Pixynk.exe` sits next to `exiftool`, needed for RAW files, and `rclone`, which
 does the copying. The licenses are in the `Licenses` folder.
 
 A good place for the folder is `%LOCALAPPDATA%\Programs` (paste it into the
 address bar in File Explorer). It needs no administrator rights. Avoid Downloads
 and the Desktop, where the folder is easily deleted or moved. Right-click
-`pixynk.exe` and choose "Pin to Start".
+`Pixynk.exe` and choose "Pin to Start".
 
-Schedules in Task Scheduler point to the `pixynk.exe` you opened last. If you
+Schedules in Task Scheduler point to the `Pixynk.exe` you opened last. If you
 move the folder, open Pixynk once from the new place so the schedules follow.
 
 The app is not signed, so Windows SmartScreen may warn the first time.

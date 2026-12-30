@@ -271,12 +271,12 @@ header label {
 }
 
 header label select {
-  max-width: 12rem;
+  max-width: 24rem;
   color: var(--text);
 }
 
 #namn {
-  width: 11rem;
+  width: 20rem;
 }
 
 #meddelande {
@@ -1895,8 +1895,12 @@ dd {
     --normalbredd: 260px;
   }
 
+  header label select {
+    max-width: 14rem;
+  }
+
   #namn {
-    width: 8rem;
+    width: 12rem;
   }
 }
 

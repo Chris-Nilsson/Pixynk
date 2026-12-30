@@ -6,9 +6,9 @@ Pixynk.txt
   Pixynk's own code, MIT license.
 
 Rust-libraries.txt
-  Licenserna för alla Rust-bibliotek som ingår i pixynk.exe, med texterna ur
+  Licenserna för alla Rust-bibliotek som ingår i Pixynk.exe, med texterna ur
   bibliotekens egna paket.
-  The licenses of all Rust libraries included in pixynk.exe.
+  The licenses of all Rust libraries included in Pixynk.exe.
 
 rclone.txt, rclone-libraries.txt
   rclone 1.76.1 (mappen rclone), som kopierar filerna. MIT-licens. Det andra

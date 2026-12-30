@@ -1,4 +1,4 @@
-"""Samlar licenstexterna för alla Rust-bibliotek som ingår i pixynk.exe.
+"""Samlar licenstexterna för alla Rust-bibliotek som ingår i Pixynk.exe.
 
 Användning: python verktyg/licenser.py <utfil> [--offline]
 

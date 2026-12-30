@@ -1,6 +1,6 @@
 {
   "productName": "Pixynk",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "identifier": "se.bildsynk.app",
   "build": { "frontendDist": "../ui/webb" },
   "app": {

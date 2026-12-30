@@ -128,7 +128,7 @@ jobs:
         run: cargo build --locked --release -p pixynk --features tauri/custom-protocol
 
       - name: Lägg appen bredvid ExifTool och rclone
-        run: Copy-Item target/release/pixynk.exe $env:BILDSYNK_APP
+        run: Copy-Item target/release/pixynk.exe "$env:BILDSYNK_APP\Pixynk.exe"
 
       - name: Lägg licenserna bredvid appen
         run: |
@@ -143,19 +143,19 @@ jobs:
           Copy-Item verktyg/LASMIG.txt "$mapp\README.txt"
 
       - name: Provkör appen
-        run: ./verktyg/prova_appen.ps1 -App "$env:BILDSYNK_APP\pixynk.exe"
+        run: ./verktyg/prova_appen.ps1 -App "$env:BILDSYNK_APP\Pixynk.exe"
 
       - name: Prova mappval, profil och jämförelse i fönstret
-        run: ./verktyg/prova_fonstret.ps1 -App "$env:BILDSYNK_APP\pixynk.exe"
+        run: ./verktyg/prova_fonstret.ps1 -App "$env:BILDSYNK_APP\Pixynk.exe"
 
       - name: Prova kopieringen i fönstret, utan nätverk
-        run: ./verktyg/prova_kopiera.ps1 -App "$env:BILDSYNK_APP\pixynk.exe"
+        run: ./verktyg/prova_kopiera.ps1 -App "$env:BILDSYNK_APP\Pixynk.exe"
 
       - name: Prova schemat, notiserna och Verifiera
-        run: ./verktyg/prova_schema.ps1 -App "$env:BILDSYNK_APP\pixynk.exe"
+        run: ./verktyg/prova_schema.ps1 -App "$env:BILDSYNK_APP\Pixynk.exe"
 
       - name: Kontrollsummor
-        run: Get-FileHash "$env:BILDSYNK_APP\pixynk.exe" -Algorithm SHA256 | Format-List
+        run: Get-FileHash "$env:BILDSYNK_APP\Pixynk.exe" -Algorithm SHA256 | Format-List
 
       # Även om ett prov faller, så att felet går att undersöka.
       - if: ${{ !cancelled() }}

@@ -1616,7 +1616,7 @@ dependencies = [
 
 [[package]]
 name = "karna"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "kamadak-exif",
  "serde",
@@ -1638,7 +1638,7 @@ dependencies = [
 
 [[package]]
 name = "kopiera"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "karna",
  "serde",
@@ -2212,7 +2212,7 @@ checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "pixynk"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "karna",
  "kopiera",
@@ -3228,7 +3228,7 @@ dependencies = [
 
 [[package]]
 name = "testdata"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "karna",
 ]
@@ -3321,7 +3321,7 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
 name = "tjanst"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "karna",
  "serde",

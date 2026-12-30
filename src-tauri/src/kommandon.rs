@@ -28,7 +28,7 @@ use crate::{notis, uppgift};
 
 pub struct App {
     pub lager: Lager,
-    /// Följer med appen. Saknas om bara `pixynk.exe` har packats upp.
+    /// Följer med appen. Saknas om bara `Pixynk.exe` har packats upp.
     pub exiftool: Option<Exiftool>,
     /// Finns medan en jämförelse pågår.
     pagar: Mutex<Option<Arc<Styrning>>>,
