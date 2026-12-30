@@ -13,7 +13,8 @@ hard to trust. The tool shows a long list of files, and you have to guess why
 they differ and what will happen when you press the button.
 
 Pixynk was written to replace that guesswork. It is built for one job, keeping
-two photo folders in step, and it puts understanding and safety before speed.
+two photo folders in step, either when you start it yourself or automatically on
+a schedule, and it puts understanding and safety before speed.
 
 ## What makes it different
 
@@ -41,10 +42,15 @@ default.
 **Nothing is deleted for good.** A file that is replaced or removed goes to a
 trash folder on the same disk, with Undo and Restore. Only you can empty it.
 
-**Schedules you can leave running.** A schedule copies from Source to Target, or
-keeps both sides in sync. It never replaces a newer file with an older one, and
-when the same file has changed on both sides it waits for you instead of
-guessing. You can pause a run and continue later, even after a restart.
+**Schedules that run by themselves.** Set up as many schedules as you like, for
+example every evening at 22:00 or on chosen weekdays, and Pixynk runs them through
+Windows Task Scheduler, also when the app is closed. A schedule copies from
+Source to Target, or keeps both sides in sync. It never replaces a newer file
+with an older one, and when the same file has changed on both sides, or a lot of
+files have suddenly disappeared from one side, it stops and waits for you
+instead of guessing. The start page shows the next runs and how far a running
+schedule has come, and a notification tells you when it is done. You can pause a
+run and continue later, even after a restart.
 
 **Verify the whole library.** Verify reads every file on both sides and compares
 the contents, so you know the backup is really a copy and not just a list of
@@ -87,7 +93,8 @@ compared.
 - Files are paired by place and name. Names that differ only in upper and lower
   case count as the same file, as in Windows.
 - Side-by-side view of both versions, with the difference described in words.
-- Copy one way or keep both sides in sync with a schedule, with pause and resume.
+- Start a copy yourself, or create any number of schedules that run automatically,
+  one way or in both directions, with pause and resume.
 - One report per run, with Undo for copied files and Restore from the trash.
 - Verify: read every file on both sides and compare the contents.
 - Swedish and English.
