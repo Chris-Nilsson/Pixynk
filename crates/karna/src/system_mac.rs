@@ -3,7 +3,7 @@
 
 #![allow(unsafe_code)]
 
-use std::ffi::{c_char, c_void, CStr, CString};
+use std::ffi::{c_char, c_void, CStr, CString, OsString};
 use std::fs::{File, Metadata};
 use std::io;
 use std::marker::PhantomData;
@@ -162,6 +162,30 @@ pub fn nfc(text: &str) -> Option<String> {
         let kopia = Agd::ny(CFStringCreateMutableCopy(null(), 0, text.0))?;
         CFStringNormalize(kopia.0, NFC);
         rust_text(kopia.0)
+    }
+}
+
+/// Namnet som mappen visar det, i NFC. macOS delar upp å, ä och ö på exFAT och
+/// nätverksmappar men inte på Mac-diskar, och hittar filen med båda formerna.
+pub fn filnamn(namn: OsString) -> OsString {
+    match namn.to_str().and_then(nfc) {
+        Some(text) => text.into(),
+        None => namn,
+    }
+}
+
+/// Väntar tills det som skrivits har nått disken. En nätverksmapp har inte den
+/// starkaste formen. Där får servern i stället besked om att spara.
+pub fn till_disken(fil: &File) -> io::Result<()> {
+    match fil.sync_all() {
+        Err(fel) if (fel.raw_os_error()).is_some_and(|kod| STODS_INTE.contains(&kod)) => {
+            // SAFETY: filen är öppen.
+            match unsafe { libc::fsync(fil.as_raw_fd()) } {
+                0 => Ok(()),
+                _ => Err(io::Error::last_os_error()),
+            }
+        }
+        svar => svar,
     }
 }
 
@@ -498,6 +522,7 @@ pub fn sokvag_till(fil: &File) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::kalla::{Diskkalla, Kalla};
 
     #[test]
     fn sha256_stammer_med_kant_varde() {
@@ -507,6 +532,16 @@ mod tests {
         let summa = sha.klar().unwrap();
         assert_eq!(summa[..4], [0xBA, 0x78, 0x16, 0xBF]);
         assert_eq!(summa[28..], [0xF2, 0x00, 0x15, 0xAD]);
+    }
+
+    #[test]
+    fn en_mapp_visar_namnen_i_samma_form() {
+        let mapp = testdata::Testmapp::ny();
+        mapp.skriv("a\u{30a}a\u{308}.jpg", b"x", testdata::AR_2010);
+        let kalla = Diskkalla::ny(mapp.rot()).unwrap();
+        let poster = kalla.lista(Path::new("")).unwrap();
+        assert_eq!(poster[0].namn, "\u{e5}\u{e4}.jpg");
+        assert!(kalla.oppna(Path::new(&poster[0].namn)).is_ok());
     }
 
     #[test]
@@ -581,7 +616,12 @@ mod tests {
             let (fore, alla) = i_minnet(&File::open(&plats).unwrap());
             let fil = oppna_forbi_minnet(&plats).unwrap();
             let (efter, _) = i_minnet(&fil);
-            assert!(fore == alla && efter == 0, "{fore} och {efter} av {alla}");
+            // En nätverksmapp behåller inte alltid det som skrevs.
+            let lokal = pa_natverket(&plats) == Some(false);
+            assert!(
+                (fore == alla || !lokal) && efter == 0,
+                "{fore} och {efter} av {alla}"
+            );
             // Inget av det som nyss skrevs har gått förlorat.
             assert!(std::fs::read(&plats).unwrap() == data);
         }

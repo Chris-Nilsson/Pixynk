@@ -117,7 +117,7 @@ pub fn spara_ny_fil(
     let spara = || -> std::io::Result<()> {
         let mut fil = File::create_new(&fil)?;
         fil.write_all(text.as_bytes())?;
-        fil.sync_all()
+        karna::till_disken(&fil)
     };
     spara().map_err(|e| match e.kind() {
         ErrorKind::AlreadyExists => {
@@ -564,7 +564,7 @@ impl Lager {
         let spara = || -> std::io::Result<()> {
             let mut fil = File::create(&ny)?;
             fil.write_all(text)?;
-            fil.sync_all()?;
+            karna::till_disken(&fil)?;
             drop(fil);
             fs::rename(&ny, &plats)
         };

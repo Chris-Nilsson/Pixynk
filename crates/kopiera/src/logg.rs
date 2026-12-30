@@ -44,6 +44,6 @@ impl Logg {
         }
         self.rader.extend(rader);
         self.fil.write_all(&text)?;
-        self.fil.sync_data()
+        karna::till_disken(&self.fil)
     }
 }

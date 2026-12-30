@@ -78,7 +78,7 @@ fn bara_tomma_mappar_som_saknas_pa_andra_sidan_tas_bort() {
     p.mapp.mapp(r"Källa\Bort\Inre");
     p.mapp.mapp(r"Källa\Finns");
     p.mapp.mapp(r"Mål\Finns");
-    p.mapp.skriv(r"Källa\Dold\._a.jpg", b"x", AR_2010);
+    p.mapp.skriv(r"Källa\Dold\Thumbs.db", b"x", AR_2010);
     let plan = p.plan(&[]);
     let tomma = ["Bort", r"Bort\Inre", "Finns", "Dold", r"..\Mål\Finns"]
         .map(|mapp| (Till::Kallan, nativ(mapp)));

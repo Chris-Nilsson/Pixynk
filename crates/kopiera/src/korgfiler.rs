@@ -80,7 +80,7 @@ pub(crate) fn skriv_historik<'a>(
     }
     let mut fil = File::create_new(korg.plats(&historikfil(tid)))?;
     fil.write_all(&text)?;
-    fil.sync_all()
+    karna::till_disken(&fil)
 }
 
 /// Ursprunget för filerna som flyttades vid en viss tid. Tomt om historiken

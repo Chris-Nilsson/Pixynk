@@ -213,7 +213,7 @@ impl Kalla for Diskkalla {
             // Uppgifterna följer med mapplistan, så filen öppnas inte.
             let info = post.metadata()?;
             poster.push(Post {
-                namn: post.file_name(),
+                namn: system::filnamn(post.file_name()),
                 typ: system::typ_av(&info),
             });
         }

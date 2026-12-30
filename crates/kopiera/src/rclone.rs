@@ -51,6 +51,9 @@ const FASTA: &[&str] = &[
     // kopia. Det gäller bara Mac.
     #[cfg(not(windows))]
     "--local-no-clone",
+    // Samma form på å, ä och ö som i jämförelsen, se `karna::filnamn`.
+    #[cfg(not(windows))]
+    "--local-unicode-normalization",
 ];
 
 pub struct Rclone {

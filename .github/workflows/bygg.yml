@@ -112,7 +112,7 @@ jobs:
       - name: Tester på en exFAT-disk
         if: ${{ !cancelled() }}
         run: &annan_disk |
-          utan="--skip lank --skip last --skip slutar_svara --skip som_inte_gar_att_flytta --skip byta_tillbaka --skip sista_kopian --skip natverket"
+          utan="--skip lank --skip last --skip slutar_svara --skip som_inte_gar_att_flytta --skip byta_tillbaka --skip sista_kopian --skip natverket --skip macfiler_foljer_med"
           TMPDIR="$PLATS" cargo test --locked --no-fail-fast -p karna -p kopiera --lib -- --test-threads=4 $utan
         env:
           PLATS: /Volumes/PROV

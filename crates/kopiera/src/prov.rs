@@ -2,6 +2,7 @@
 //! med `rclone.exe`.
 
 use std::cell::{Cell, RefCell};
+use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -245,7 +246,7 @@ fn en_kopia_som_inte_stammer_kopieras_om() {
     let rclone = rclone();
     let villkor = Villkor {
         valda: ["Källa".to_owned(), "Mål".to_owned()],
-        ..Villkor::default()
+        ..villkor()
     };
     // Kopiorna förstörs första gången de ska verifieras, med samma storlek.
     let forstorda = RefCell::new(Vec::new());
@@ -357,7 +358,10 @@ fn ovanliga_men_vanliga_namn() {
         p.mapp
             .skriv(&format!(r"Källa\{namn}"), namn.as_bytes(), AR_2010);
     }
-    let plan = p.plan(&namn.map(|n| (n, Till::Malet)));
+    // Mac visar alltid namnen i samma form, så planen har den formen.
+    let visat = |namn| karna::filnamn(OsString::from(namn)).into_string().unwrap();
+    let visade = namn.map(visat);
+    let plan = p.plan(&visade.each_ref().map(|n| (n.as_str(), Till::Malet)));
     allt_klart(&p.kor(plan).unwrap());
     for namn in namn {
         let kopia = p.las(&format!(r"Mål\{namn}"));

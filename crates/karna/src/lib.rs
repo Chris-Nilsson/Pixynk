@@ -26,7 +26,7 @@ pub mod text;
 pub mod urval;
 pub mod volym;
 
-pub use system::{lokal_tid, visa_i_utforskaren, Vaken};
+pub use system::{filnamn, lokal_tid, till_disken, visa_i_utforskaren, Vaken};
 
 /// Versionen som visas i appens fönster.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

@@ -83,6 +83,8 @@ MAC_TILLATET: dict[str, set[str]] = {
         " ATTR_BIT_MAP_COUNT ATTR_VOL_INFO ATTR_VOL_UUID fcntl F_NOCACHE F_GETPATH"
         # Släpper en fil ur minnet. Ytan går bara att läsa.
         " mmap munmap msync mincore PROT_READ MAP_SHARED MAP_FAILED MS_SYNC MS_INVALIDATE"
+        # Sparar det som redan är skrivet.
+        " fsync"
         # Text, kontrollsumma och vila.
         " CFRelease CFStringCreateWithBytes CFStringCreateMutableCopy CFStringNormalize"
         " CFStringGetLength CFStringGetCharacters CFLocaleCopyPreferredLanguages"
@@ -149,6 +151,8 @@ RCLONE_FASTA = {
     "--transfers=1",
     "--no-update-dir-modtime",
     "--local-no-clone",
+    # Ändrar bara hur namn med å, ä och ö läses.
+    "--local-unicode-normalization",
 }
 # Paketen som jämför läser bara och får inte bero på kopieringen. I fönstrets
 # paket får bara de här filerna nämna den.

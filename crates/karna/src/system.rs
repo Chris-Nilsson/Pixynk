@@ -150,6 +150,16 @@ pub fn pa_svenska() -> bool {
     sprak & 0x3FF == 0x1D
 }
 
+/// Namnet som mappen visar det. Windows ändrar inte formen.
+pub fn filnamn(namn: OsString) -> OsString {
+    namn
+}
+
+/// Väntar tills det som skrivits har nått disken.
+pub fn till_disken(fil: &File) -> io::Result<()> {
+    fil.sync_all()
+}
+
 /// Gör om text till NFC, så att å, ä och ö alltid skrivs på samma sätt.
 /// Ger `None` om texten inte är giltig.
 pub fn nfc(text: &str) -> Option<String> {

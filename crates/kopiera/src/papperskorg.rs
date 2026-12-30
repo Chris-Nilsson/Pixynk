@@ -437,7 +437,7 @@ impl Papperskorg {
             let poster = fs::read_dir(korg.plats(&mapp)).and_then(|poster| {
                 let uppgifter = poster.map(|post| {
                     let post = post?;
-                    Ok((post.file_name(), post.metadata()?))
+                    Ok((karna::filnamn(post.file_name()), post.metadata()?))
                 });
                 uppgifter.collect::<std::io::Result<Vec<_>>>()
             });
