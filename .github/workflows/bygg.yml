@@ -4,6 +4,12 @@ on:
   # Bygget startas bara på begäran, för en hel version i taget.
   # main flyttas bara fram till en gren som redan har byggts.
   workflow_dispatch:
+    inputs:
+      vad:
+        description: Vad som ska köras
+        type: choice
+        options: [windows, riskprov-mac]
+        default: windows
 
 permissions:
   contents: read
@@ -20,7 +26,28 @@ defaults:
     shell: pwsh
 
 jobs:
+  # Etapp 0 för Mac. Bygger inget av appen, se verktyg/mac.
+  riskprov-mac:
+    if: inputs.vad == 'riskprov-mac'
+    strategy:
+      fail-fast: false
+      matrix:
+        # xcode-27 är macOS 27.
+        dator: [macos-15, macos-26, xcode-27]
+    runs-on: ${{ matrix.dator }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Riskprov
+        run: bash verktyg/mac/riskprov.sh
+
   windows:
+    if: inputs.vad == 'windows'
     runs-on: windows-2025
     timeout-minutes: 40
     steps:
