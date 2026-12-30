@@ -65,7 +65,8 @@ names. A file whose content has changed since the last check without its size or
 date changing is flagged, which can be a sign of a damaged file.
 
 **Private by design.** Pixynk never connects to the internet, collects no
-statistics and changes no Windows settings.
+statistics and changes no Windows settings, apart from the entries it needs for
+schedules and notifications.
 
 **Photo and video formats shown and compared:**
 
