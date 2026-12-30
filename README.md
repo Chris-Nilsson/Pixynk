@@ -16,6 +16,11 @@ Pixynk was written to replace that guesswork. It is built for one job, keeping
 two photo folders in step, either when you start it yourself or automatically on
 a schedule, and it puts understanding and safety before speed.
 
+The Swedish creator of this software, Christian Nilsson, has 30 years experience 
+in the photo industry, including 20 years as a reviewer of photo equipment and photo 
+software for major Swedish photo magazines. Pixynk has been thoroughly tested but 
+suggestions on improvements are always welcome.
+
 ## What makes it different
 
 **It explains the difference, not just that there is one.** When two versions
