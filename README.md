@@ -12,9 +12,11 @@ copy on a second disk or a NAS is easy to set up with a general sync tool, but
 hard to trust. The tool shows a long list of files, and you have to guess why
 they differ and what will happen when you press the button.
 
-Pixynk was written to replace that guesswork. It is built for one job, keeping
-two photo folders in step, either when you start it yourself or automatically on
-a schedule, and it puts understanding and safety before speed.
+Pixynk was written to replace that guesswork. It keeps two folders in step,
+either when you start it yourself or automatically on a schedule, and it puts
+understanding and safety before speed. It copies all kinds of files, such as
+videos and documents, and works for any sync job, but it is designed
+specifically for photographers and their needs.
 
 The Swedish creator of this software, Christian Nilsson, has 30 years experience 
 in the photo industry, including 20 years as a reviewer of photo equipment and photo 
