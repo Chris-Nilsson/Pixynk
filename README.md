@@ -67,9 +67,16 @@ date changing is flagged, which can be a sign of a damaged file.
 **Private by design.** Pixynk never connects to the internet, collects no
 statistics and changes no Windows settings.
 
-Pixynk can copy any kind of file, but it is made for photos: JPEG, TIFF, RAW
-files from most cameras (read with ExifTool), HEIC, PSD and video are shown and
-compared.
+**Photo and video formats shown and compared:**
+
+- JPEG, PNG, GIF, BMP, WebP and AVIF
+- TIFF with 8 or 16 bits, with the picture's own colour profile
+- RAW files from most cameras, such as NEF, CR2, CR3, ARW, RAF and DNG (read
+  with ExifTool)
+- HEIC and HEIF, if the HEIF extension is installed in Windows
+- PSD, using the preview Photoshop saved in the file
+- MOV, MP4, AVI, WMV, 3GP and other video that Windows can play (a frame from
+  the first second)
 
 <!-- Screenshots:
 ![Two versions side by side](docs/screenshots/side-by-side.png)
