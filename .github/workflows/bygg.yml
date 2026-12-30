@@ -94,8 +94,29 @@ jobs:
       - name: Tester
         run: cargo test --locked -p karna --no-fail-fast
 
+      # Kraschar ett prov syns inte de andra provens svar. Kör dem ett och ett.
+      - name: Visa vad som gick fel
+        if: failure()
+        run: |
+          for prov in $(cargo test --locked -p karna --test visning -- --list 2>/dev/null | sed -n 's/: test$//p'); do
+            RUST_BACKTRACE=1 cargo test --locked -q -p karna --test visning -- --nocapture --exact "$prov" 2>&1 | tail -40 || true
+          done
+          sleep 10
+          for rapport in ~/Library/Logs/DiagnosticReports/*.ips; do
+            python3 - "$rapport" <<'PY' || true
+          import json, sys
+          rapport = json.loads(open(sys.argv[1]).read().split("\n", 1)[1])
+          print(rapport.get("asi"), rapport.get("termination"))
+          for trad in rapport["threads"]:
+              if trad.get("triggered"):
+                  for ram in trad["frames"][:25]:
+                      print(" ", rapport["usedImages"][ram["imageIndex"]].get("name"), ram.get("symbol"))
+          PY
+          done
+
       # Läsningen förbi minnet måste fungera även på minneskort och USB-diskar.
       - name: Tester på en exFAT-disk
+        if: ${{ !cancelled() }}
         run: |
           hdiutil create -quiet -size 300m -fs ExFAT -volname PROV "$RUNNER_TEMP/exfat.dmg"
           hdiutil attach -quiet "$RUNNER_TEMP/exfat.dmg"
