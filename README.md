@@ -2,12 +2,67 @@
 
 Compare, sync and verify photo folders.
 
-Pixynk is a Windows app that compares two photo folders, Source and Target,
-explains every difference in plain words and copies exactly what you choose.
-Every copy is read back and checked against the original. The folders can be on
-the same computer, on another disk or on a network share such as a NAS.
+<!-- Screenshot of the comparison: ![Pixynk comparing two photo folders](docs/screenshots/comparison.png) -->
 
-The app is in Swedish and English, and follows the language you pick in the app.
+## Why Pixynk
+
+A photo library is often the most personal data we have: decades of family
+pictures, edited RAW files and originals that cannot be taken again. Keeping a
+copy on a second disk or a NAS is easy to set up with a general sync tool, but
+hard to trust. The tool shows a long list of files, and you have to guess why
+they differ and what will happen when you press the button.
+
+Pixynk was written to replace that guesswork. It is built for one job, keeping
+two photo folders in step, and it puts understanding and safety before speed.
+
+## What makes it different
+
+**It explains the difference, not just that there is one.** When two versions
+of a file differ, Pixynk says how: only the modified date, only the photo
+information (such as keywords or the camera's metadata), or the picture itself.
+For pictures it opens both versions side by side and describes the change in
+words, for example that one is brighter, black and white or rotated, and circles
+the places that differ the most.
+
+**It notices when something looks wrong.** A photo date that is invalid, a
+modified date in the future or a date that does not match the folder name gets a
+warning, and Pixynk suggests which version is probably the right one.
+
+**Nothing happens until you choose it.** The comparison only reads, and the code
+that compares is checked at every build so that it can never write, move or
+delete a file. Copying is off until you allow it for a pair of folders, and you
+see exactly which files will be copied before anything starts.
+
+**Every copy is verified.** After copying, Pixynk reads each copy back and
+compares it with the original. A copy that does not match is set aside and
+copied once more. Many sync tools can verify copies, but leave it off by
+default.
+
+**Nothing is deleted for good.** A file that is replaced or removed goes to a
+trash folder on the same disk, with Undo and Restore. Only you can empty it.
+
+**Schedules you can leave running.** A schedule copies from Source to Target, or
+keeps both sides in sync. It never replaces a newer file with an older one, and
+when the same file has changed on both sides it waits for you instead of
+guessing. You can pause a run and continue later, even after a restart.
+
+**Verify the whole library.** Verify reads every file on both sides and compares
+the contents, so you know the backup is really a copy and not just a list of
+names. A file whose content has changed since the last check without its size or
+date changing is flagged, which can be a sign of a damaged file.
+
+**Private by design.** Pixynk never connects to the internet, collects no
+statistics and changes no Windows settings.
+
+Pixynk can copy any kind of file, but it is made for photos: JPEG, TIFF, RAW
+files from most cameras (read with ExifTool), HEIC, PSD and video are shown and
+compared.
+
+<!-- Screenshots:
+![Two versions side by side](docs/screenshots/side-by-side.png)
+![The report after a run](docs/screenshots/report.png)
+![A schedule](docs/screenshots/schedule.png)
+-->
 
 ## Ground rules
 
@@ -27,12 +82,15 @@ The app is in Swedish and English, and follows the language you pick in the app.
 
 ## Features
 
-- Pairs files by place and name, and tells whether only the date, only the
-  photo metadata or the image itself differs. RAW files are read with ExifTool.
+- Source and Target can be on the same computer, another disk or a network share
+  such as a NAS.
+- Files are paired by place and name. Names that differ only in upper and lower
+  case count as the same file, as in Windows.
 - Side-by-side view of both versions, with the difference described in words.
 - Copy one way or keep both sides in sync with a schedule, with pause and resume.
 - One report per run, with Undo for copied files and Restore from the trash.
 - Verify: read every file on both sides and compare the contents.
+- Swedish and English.
 
 ## Download and run
 
