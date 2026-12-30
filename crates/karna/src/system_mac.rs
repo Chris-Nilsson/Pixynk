@@ -76,7 +76,7 @@ impl Agd {
     /// # Safety
     /// Objektet får inte släppas av någon annan.
     pub unsafe fn ny(objekt: Cf) -> Option<Self> {
-        (!objekt.is_null()).then_some(Self(objekt))
+        (!objekt.is_null()).then(|| Self(objekt))
     }
 }
 

@@ -123,7 +123,7 @@ pub fn film(fil: File, hojd: u32) -> Option<Vec<u8>> {
                     &rutor,
                     copyCGImageAtTime: CMTime::vid(sekund),
                     actualTime: null::<CMTime>().cast_mut(),
-                    error: null::<c_void>().cast_mut()
+                    error: null::<*mut AnyObject>().cast_mut()
                 ];
                 rita(&Agd::ny(ruta.cast_const().cast())?, 1, hojd)
             })

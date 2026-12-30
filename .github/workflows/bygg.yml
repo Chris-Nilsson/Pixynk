@@ -99,7 +99,7 @@ jobs:
         if: failure()
         run: |
           for prov in $(cargo test --locked -p karna --test visning -- --list 2>/dev/null | sed -n 's/: test$//p'); do
-            RUST_BACKTRACE=1 cargo test --locked -q -p karna --test visning -- --nocapture --exact "$prov" 2>&1 | tail -40 || true
+            cargo test --locked -q -p karna --test visning -- --nocapture --exact "$prov" 2>&1 | tail -40 || true
           done
           sleep 10
           for rapport in ~/Library/Logs/DiagnosticReports/*.ips; do
