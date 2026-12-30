@@ -38,8 +38,21 @@ fn farger(bmp: &[u8]) -> ((u32, u32), [[u8; 3]; 4]) {
 
 #[track_caller]
 fn kontrollera(bmp: Option<Vec<u8>>, matt: (u32, u32), vantade: [[u8; 3]; 4]) {
+    kontrollera_inom(40, bmp, matt, vantade);
+}
+
+/// En film utan uppgift om färgrymd tolkas olika. macOS räknar med den äldre
+/// tv-standarden, där grönt blir något gulare.
+#[track_caller]
+fn kontrollera_film(bmp: Option<Vec<u8>>, matt: (u32, u32), vantade: [[u8; 3]; 4]) {
+    let avvikelse = if cfg!(target_os = "macos") { 70 } else { 40 };
+    kontrollera_inom(avvikelse, bmp, matt, vantade);
+}
+
+#[track_caller]
+fn kontrollera_inom(avvikelse: u8, bmp: Option<Vec<u8>>, matt: (u32, u32), vantade: [[u8; 3]; 4]) {
     let (fick_matt, fick) = farger(&bmp.expect("ingen bild"));
-    let nara = |a: u8, b: u8| a.abs_diff(b) <= 40;
+    let nara = |a: u8, b: u8| a.abs_diff(b) <= avvikelse;
     let lika = fick
         .iter()
         .flatten()
@@ -94,14 +107,14 @@ fn en_ruta_ur_filmen_visas() {
         return;
     }
     let vantade = [ROTT, GRONT, BLATT, VITT];
-    kontrollera(visa("a.MOV", FILM_MOV, 900), (160, 120), vantade);
-    kontrollera(visa("a.mp4", FILM_MOV, 60), (80, 60), vantade);
+    kontrollera_film(visa("a.MOV", FILM_MOV, 900), (160, 120), vantade);
+    kontrollera_film(visa("a.mp4", FILM_MOV, 60), (80, 60), vantade);
     // macOS avkodar inte AVI. Där visas filmens första bild som den är.
     if cfg!(windows) {
-        kontrollera(visa("a.avi", FILM_AVI, 900), (160, 120), vantade);
+        kontrollera_film(visa("a.avi", FILM_AVI, 900), (160, 120), vantade);
     }
     let staende = visa("a.mov", FILM_STAENDE, 900);
-    kontrollera(staende, (120, 160), [BLATT, ROTT, VITT, GRONT]);
+    kontrollera_film(staende, (120, 160), [BLATT, ROTT, VITT, GRONT]);
 }
 
 #[test]
