@@ -34,7 +34,8 @@ func finns(_ namn: String) -> Bool {
     return lstat(p(namn), &s) == 0
 }
 
-mkdir(rot, 0o755)
+setvbuf(stdout, nil, _IONBF, 0)
+print("skapa mappen: \(fel(mkdir(rot, 0o755)))")
 print("mapp: \(rot)")
 
 // Filsystemet, och om disken går att känna igen.

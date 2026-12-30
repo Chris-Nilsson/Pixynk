@@ -8,7 +8,7 @@ on:
       vad:
         description: Vad som ska köras
         type: choice
-        options: [windows, riskprov-mac]
+        options: [windows, riskprov-mac, riskprov-mac-nat]
         default: windows
 
 permissions:
@@ -28,7 +28,7 @@ defaults:
 jobs:
   # Etapp 0 för Mac. Bygger inget av appen, se verktyg/mac.
   riskprov-mac:
-    if: inputs.vad == 'riskprov-mac'
+    if: startsWith(inputs.vad, 'riskprov-mac')
     strategy:
       fail-fast: false
       matrix:
@@ -44,7 +44,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Riskprov
-        run: bash verktyg/mac/riskprov.sh
+        run: bash verktyg/mac/riskprov.sh ${{ inputs.vad == 'riskprov-mac-nat' && 'nat' || 'alla' }}
 
   windows:
     if: inputs.vad == 'windows'
