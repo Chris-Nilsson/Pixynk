@@ -888,6 +888,15 @@ fn papperskorgen_pa_natverket_och_pa_en_annan_disk() {
     };
     let _ensam = DELNINGEN.lock();
     fs::write(delning.join("slang.jpg"), b"nas").unwrap();
+    // En nätverksmapp visar först datorns egen tid för en nyskriven fil, och
+    // efter flytten serverns. Riktiga bilder har en satt tid, som rclone sätter.
+    let tid = std::time::UNIX_EPOCH + std::time::Duration::from_secs(AR_2010);
+    let fil = fs::File::options()
+        .write(true)
+        .open(delning.join("slang.jpg"))
+        .unwrap();
+    fil.set_modified(tid).unwrap();
+    drop(fil);
     let nas = Diskkalla::ny(&delning).unwrap();
     let mut plan = bra;
     plan.mal.sokvag = delning.display().to_string();

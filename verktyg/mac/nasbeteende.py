@@ -63,3 +63,30 @@ print(f"macOS {os.uname().release}, {sys.argv[1] if len(sys.argv) > 1 else ''}")
 for prov, (ja, nej) in sorted(fel.items()):
     print(f"{prov:28} ja {ja:2}  nej {nej:2}")
 shutil.rmtree(ROT, ignore_errors=True)
+
+# 5. Som testerna: fyra trådar skapar, läser och tar bort egna mappar samtidigt.
+import threading
+def tradar(namn_mal):
+    utfall = [0, 0]
+    def arbeta(t):
+        for nr in range(15):
+            bas = os.path.join(ROT2, f"{t}-{nr}")
+            mal = os.path.join(bas, namn_mal)
+            os.makedirs(os.path.join(mal, "m"))
+            with open(os.path.join(mal, "m", "a.jpg"), "wb") as f:
+                f.write(b"a")
+            try:
+                ok = os.path.isdir(os.path.realpath(mal)) and os.listdir(os.path.join(mal, "m")) == ["a.jpg"]
+            except OSError:
+                ok = False
+            utfall[0 if ok else 1] += 1
+            shutil.rmtree(bas, ignore_errors=True)
+    tr = [threading.Thread(target=arbeta, args=(t,)) for t in range(4)]
+    [t.start() for t in tr]
+    [t.join() for t in tr]
+    print(f"5 fyra trådar, {namn_mal!r:8}      ja {utfall[0]:2}  nej {utfall[1]:2}")
+ROT2 = os.path.join(os.environ["BILDSYNK_DELNING"], "beteende2")
+os.makedirs(ROT2, exist_ok=True)
+tradar("Mal")
+tradar(NFC("Mål"))
+shutil.rmtree(ROT2, ignore_errors=True)

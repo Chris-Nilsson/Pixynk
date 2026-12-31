@@ -129,6 +129,15 @@ jobs:
         env:
           PLATS: ${{ runner.temp }}/nas/prov
 
+      # Tillfälligt: samma prov ett i taget, för att se om samtidigheten spelar roll.
+      - name: Nätverksmappen, ett prov i taget
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          TMPDIR="$PLATS" cargo test --locked --no-fail-fast -p kopiera --lib -- --test-threads=1 --skip lank --skip last --skip slutar_svara --skip som_inte_gar_att_flytta --skip byta_tillbaka --skip sista_kopian --skip natverket --skip macfiler_foljer_med 2>&1 | grep -E "test result|FAILED|panicked" -A2 | head -80
+        env:
+          PLATS: ${{ runner.temp }}/nas/prov
+
   windows:
     if: inputs.vad == 'windows'
     runs-on: windows-2025
