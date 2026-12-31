@@ -151,6 +151,8 @@ RCLONE_FASTA = {
     "--transfers=1",
     "--no-update-dir-modtime",
     "--local-no-clone",
+    # Ändrar bara hur namn med å, ä och ö läses.
+    "--local-unicode-normalization",
 }
 # Paketen som jämför läser bara och får inte bero på kopieringen. I fönstrets
 # paket får bara de här filerna nämna den.
