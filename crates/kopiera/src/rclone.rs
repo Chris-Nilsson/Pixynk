@@ -51,9 +51,6 @@ const FASTA: &[&str] = &[
     // kopia. Det gäller bara Mac.
     #[cfg(not(windows))]
     "--local-no-clone",
-    // Samma form på å, ä och ö som i jämförelsen, se `karna::filnamn`.
-    #[cfg(not(windows))]
-    "--local-unicode-normalization",
 ];
 
 pub struct Rclone {
@@ -194,7 +191,11 @@ impl Svar {
             return true;
         };
         let text = |namn: &str| post[namn].as_str().unwrap_or_default();
-        let (fil, handelse) = (text("object"), text("msg"));
+        // macOS kan svara med å, ä och ö uppdelade. Jämförelsen använder
+        // alltid hela tecken, se `karna::filnamn`.
+        let objekt = karna::filnamn(text("object").into());
+        let fil = objekt.to_str().unwrap_or_default();
+        let handelse = text("msg");
         if !matches!(text("level"), "info" | "notice" | "debug") {
             let fel = if fil.is_empty() {
                 handelse.to_owned()
