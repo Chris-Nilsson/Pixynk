@@ -121,6 +121,16 @@ impl Prov {
             .filter(|(plats, varde)| {
                 fore.get(*plats) != Some(varde) || efter.get(*plats) != Some(varde)
             })
+            // En nätverksmapp visar en nyss skriven rapport först med datorns
+            // tid och sedan med serverns. Rapporternas innehåll jämförs ändå.
+            .filter(|(plats, (_, innehall))| {
+                let logg = plats
+                    .strip_prefix(self.mapp.rot())
+                    .is_ok_and(|p| p.starts_with("logg"));
+                let samma =
+                    |avbild: &testdata::Avbild| avbild.get(*plats).map(|v| &v.1) == Some(innehall);
+                !logg || !samma(&fore) || !samma(&efter)
+            })
             .map(|(plats, (tid, _))| (plats, tid))
             .collect();
         assert!(
