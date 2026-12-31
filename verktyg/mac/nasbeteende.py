@@ -90,3 +90,28 @@ os.makedirs(ROT2, exist_ok=True)
 tradar("Mal")
 tradar(NFC("Mål"))
 shutil.rmtree(ROT2, ignore_errors=True)
+
+# 6. Filnummer och systemets egen realpath för samma mapp i båda formerna.
+import ctypes
+libc = ctypes.CDLL(None)
+libc.realpath.restype = ctypes.c_char_p
+def verklig(p):
+    buf = ctypes.create_string_buffer(4096)
+    r = libc.realpath(p.encode(), buf)
+    return r.decode() if r else f"FEL {ctypes.get_errno()}"
+ROT3 = os.path.join(os.environ["BILDSYNK_DELNING"], "beteende3")
+for form, namn in (("NFC", NFC("Mål")), ("NFD", NFD("Mål"))):
+    bas = os.path.join(ROT3, form)
+    os.makedirs(os.path.join(bas, namn, "m"))
+    nfc_ino = os.stat(os.path.join(bas, NFC("Mål"))).st_ino
+    nfd_ino = os.stat(os.path.join(bas, NFD("Mål"))).st_ino
+    r = verklig(os.path.join(bas, NFC("Mål")))
+    rform = "NFC" if r == NFC(r) else ("NFD" if r == NFD(r) else "blandad")
+    r_ino = os.stat(r).st_ino if not r.startswith("FEL") else -1
+    rn = verklig(os.path.join(bas, NFC("Mål"), "m"))
+    time.sleep(1)
+    senare = os.stat(os.path.join(bas, NFC("Mål"))).st_ino
+    print(f"6 skapad {form}: ino NFC=NFD {nfc_ino == nfd_ino}, realpath {rform} {r[-8:]!r},"
+          f" ino realpath=NFC {r_ino == nfc_ino}, undermapp {verklig(rn)[-6:]!r}, ino efter 1 s samma {senare == nfc_ino}")
+    print(f"  listning: {[ (n, n == NFC(n)) for n in os.listdir(bas)]}")
+shutil.rmtree(ROT3, ignore_errors=True)

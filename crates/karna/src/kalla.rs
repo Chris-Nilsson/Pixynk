@@ -88,8 +88,6 @@ impl Diskkalla {
     pub fn ny(rot: &Path) -> Result<Self, Lasfel> {
         // Formen \\?\ klarar långa sökvägar och namn som slutar med punkt.
         let rot = rot.canonicalize()?;
-        // En nätverksmapp på Mac kan svara med å, ä och ö uppdelade.
-        let rot = PathBuf::from(system::filnamn(rot.into_os_string()));
         if !rot.is_dir() {
             return Err(Lasfel::ny(
                 "Sökvägen är inte en mapp",
