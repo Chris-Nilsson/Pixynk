@@ -11,7 +11,7 @@ use std::fs;
 use std::io;
 use std::path::{Component, Path};
 
-use karna::kalla::{Diskkalla, Typ};
+use karna::kalla::{Diskkalla, Tid, Typ};
 use karna::skriv;
 use karna::text::Text;
 
@@ -66,7 +66,7 @@ pub(crate) fn fil(
     let svar = flytta(&fran.plats(sokvag), &till.plats(ny));
     // Tittar efter i stället för att lita på svaret, som kan ha försvunnit på
     // vägen från en NAS.
-    let framme = till.uppgift(ny).is_ok_and(|typ| typ == fore);
+    let framme = till.uppgift(ny).is_ok_and(|typ| samma_fil(typ, fore));
     let borta = fran.uppgift(sokvag).is_ok_and(|typ| typ.is_none());
     match svar {
         _ if framme && borta => Ok(()),
@@ -108,6 +108,27 @@ fn orsak(fel: &io::Error) -> Text {
     }
 }
 
+/// Om filen på den nya platsen är den som flyttades. En nätverksmapp visar en
+/// nyss skriven fil först med datorns tid och efter flytten med serverns, så
+/// tiden får skilja högst två sekunder. Storleken måste vara densamma.
+fn samma_fil(efter: Option<Typ>, fore: Option<Typ>) -> bool {
+    match (efter, fore) {
+        (
+            Some(Typ::Fil {
+                storlek,
+                andrad,
+                bara_i_molnet,
+            }),
+            Some(Typ::Fil {
+                storlek: s,
+                andrad: a,
+                bara_i_molnet: m,
+            }),
+        ) => storlek == s && bara_i_molnet == m && andrad.0.abs_diff(a.0) <= 2 * Tid::SEKUND,
+        _ => false,
+    }
+}
+
 /// Skapar mapparna på vägen som saknas. Svarar ja om den innersta är ny. En
 /// länk följs aldrig.
 pub(crate) fn mappar(i: &Diskkalla, sokvag: &Path) -> Result<bool, Text> {
@@ -117,19 +138,27 @@ pub(crate) fn mappar(i: &Diskkalla, sokvag: &Path) -> Result<bool, Text> {
         trygg(mapp)?;
         ny = match i.uppgift(mapp).map_err(|e| e.0)? {
             Some(Typ::Mapp) => false,
-            None => {
-                fs::create_dir(i.plats(mapp)).map_err(|fel| {
-                    Text::av(|s| {
+            None => match fs::create_dir(i.plats(mapp)) {
+                Ok(()) => true,
+                // En nätverksmapp kan ha svarat ur ett gammalt minne att mappen
+                // saknades. Finns den nu är den inte ny.
+                Err(fel)
+                    if fel.kind() == std::io::ErrorKind::AlreadyExists
+                        && i.uppgift(mapp) == Ok(Some(Typ::Mapp)) =>
+                {
+                    false
+                }
+                Err(fel) => {
+                    return Err(Text::av(|s| {
                         skriv!(
                             s,
                             "Mappen {} kunde inte skapas: {fel}",
                             "The folder {} could not be created: {fel}",
                             i.vanlig_sokvag(mapp).display()
                         )
-                    })
-                })?;
-                true
-            }
+                    }))
+                }
+            },
             Some(_) => {
                 return Err(Text::av(|s| {
                     skriv!(
