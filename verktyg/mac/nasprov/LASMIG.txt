@@ -1,0 +1,9 @@
+Pixynks nätverksprov för Mac
+
+Innehåll
+  kor.sh      skriptet som kör provet (läs det gärna först)
+  prov/       Pixynks egna tester för kopieringen, byggda hos GitHub
+  rclone      rclone 1.76.1 från rclone.org, kontrollsumman är låst i bygget
+
+Provet skriver bara påhittade filer i den mapp du anger, och tar bort dem igen.
+Det ansluter inte till internet och ändrar inget annat på datorn eller NAS:en.
