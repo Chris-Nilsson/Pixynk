@@ -115,3 +115,45 @@ for form, namn in (("NFC", NFC("Mål")), ("NFD", NFD("Mål"))):
           f" ino realpath=NFC {r_ino == nfc_ino}, undermapp {verklig(rn)[-6:]!r}, ino efter 1 s samma {senare == nfc_ino}")
     print(f"  listning: {[ (n, n == NFC(n)) for n in os.listdir(bas)]}")
 shutil.rmtree(ROT3, ignore_errors=True)
+
+# 7. Exakt som testerna i Rust: create_dir_all börjar med den innersta mappen,
+# filen skrivs och får en satt tid, sedan letas allt upp med hela tecken.
+def rust_skapa(p):
+    try:
+        os.mkdir(p)
+    except FileNotFoundError:
+        rust_skapa(os.path.dirname(p))
+        os.mkdir(p)
+ROT4 = os.path.join(os.environ["BILDSYNK_DELNING"], "beteende4")
+os.makedirs(ROT4, exist_ok=True)
+for variant in ("innerst först", "uppifrån"):
+    utfall = {}
+    for nr in range(20):
+        bas = os.path.join(ROT4, f"{variant[0]}{nr}")
+        os.mkdir(bas)
+        mapp = os.path.join(bas, NFC("Källa"), "2025")
+        if variant == "innerst först":
+            rust_skapa(mapp)
+        else:
+            os.makedirs(mapp)
+        fil = os.path.join(mapp, NFC("bara här.jpg"))
+        with open(fil, "wb") as f:
+            f.write(b"bara")
+        fd = os.open(fil, os.O_WRONLY)
+        os.utime(fd, ns=(10**18, 1262779200 * 10**9))
+        os.close(fd)
+        for namn, prov in (
+            ("lstat Källa", lambda: os.lstat(os.path.join(bas, NFC("Källa")))),
+            ("lstat filen", lambda: os.lstat(fil)),
+            ("realpath Källa", lambda: verklig(os.path.join(bas, NFC("Källa"))).startswith("/") or 1/0),
+            ("listdir Källa", lambda: os.listdir(os.path.join(bas, NFC("Källa")))),
+        ):
+            try:
+                prov()
+                ok = True
+            except Exception:
+                ok = False
+            utfall.setdefault(namn, [0, 0])[0 if ok else 1] += 1
+    for namn, (ja, nej) in utfall.items():
+        print(f"7 {variant:14} {namn:15} ja {ja:2}  nej {nej:2}")
+shutil.rmtree(ROT4, ignore_errors=True)
