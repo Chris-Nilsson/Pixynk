@@ -240,9 +240,28 @@ pub struct Identitet {
 }
 
 pub fn identitet(sokvag: &Path) -> io::Result<Identitet> {
+    let fs = filsystem(sokvag)?;
+    let nummer = sokvag.metadata()?.ino();
+    let fil = if fs.f_flags & libc::MNT_LOCAL as u32 != 0 {
+        nummer
+    } else {
+        // En nätverksmapp ger samma mapp olika nummer beroende på om å, ä och
+        // ö skrivs hela eller uppdelade. Där känns mappen igen på sin plats i
+        // delningen, i den form som används för att para ihop namn.
+        let rot = falt(&fs.f_mntonname);
+        let rot = Path::new(std::ffi::OsStr::from_bytes(&rot));
+        let mut sha = Sha256::ny()?;
+        let delar = sokvag.components().map(|del| namnnyckel(del.as_os_str()));
+        for del in delar.skip(rot.components().count()) {
+            sha.mata(del.as_bytes())?;
+            sha.mata(b"/")?;
+        }
+        let summa = sha.klar()?;
+        u64::from_be_bytes(summa[..8].try_into().unwrap_or_default())
+    };
     Ok(Identitet {
-        volym: volymnummer(&filsystem(sokvag)?),
-        fil: sokvag.metadata()?.ino(),
+        volym: volymnummer(&fs),
+        fil,
     })
 }
 

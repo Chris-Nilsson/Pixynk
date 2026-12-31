@@ -116,7 +116,17 @@ impl Prov {
         let fore = self.mapp.avbild();
         let hinder = self.kor(plan).unwrap_err();
         assert!(hinder[0].orsak.sv.contains(orsak), "{hinder:?}");
-        assert!(fore == self.mapp.avbild(), "något ändrades trots stoppet");
+        let efter = self.mapp.avbild();
+        let andrat: Vec<_> = (fore.iter().chain(&efter))
+            .filter(|(plats, varde)| {
+                fore.get(*plats) != Some(varde) || efter.get(*plats) != Some(varde)
+            })
+            .map(|(plats, (tid, _))| (plats, tid))
+            .collect();
+        assert!(
+            andrat.is_empty(),
+            "något ändrades trots stoppet: {andrat:?}"
+        );
     }
 }
 
@@ -927,8 +937,11 @@ fn rapporten_stammer() {
     assert_eq!(rapport.plats(0, true), None);
     assert_eq!(rapport.plats(3, false), None);
     // Kopiorna visas på sidan som de hamnade på.
+    // En nätverksmapp på Mac kan skriva å, ä och ö uppdelade i sökvägen.
+    let nfc = |plats: PathBuf| karna::filnamn(plats.into_os_string());
     for (nr, plats) in [(0, r"Mål\Öland\ny.jpg"), (2, r"Källa\bara.jpg")] {
-        assert_eq!(rapport.plats(nr, false).unwrap(), prov.rot(plats));
+        let visad = rapport.plats(nr, false).unwrap();
+        assert_eq!(nfc(visad), nfc(prov.rot(plats)));
     }
 
     // Samma rapport går att läsa senare.
