@@ -937,3 +937,67 @@ fn papperskorgen_pa_natverket_och_pa_en_annan_disk() {
     assert_eq!(fs::read(delning.join("slang.jpg")).unwrap(), b"nas");
     fs::remove_file(delning.join("slang.jpg")).unwrap();
 }
+
+/// Visar vad en nätverksmapp på Mac svarar i varje steg. Körs bara av
+/// `verktyg/mac/nasprov/kor.sh`, mot en provmapp som användaren har valt.
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "körs bara av verktyg/mac/nasprov/kor.sh"]
+fn nas_diagnos() {
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::MetadataExt;
+    use std::time::Duration;
+    let visa = |p: &Path| p.as_os_str().as_bytes().escape_ascii().to_string();
+    let fel = |e: std::io::Error| e.raw_os_error();
+    for nr in 0..4 {
+        let mapp = testdata::Testmapp::ny();
+        println!("--- {nr} rot {}", visa(mapp.rot()));
+        mapp.skriv(r"Källa\2025\a.jpg", b"aa", AR_2010);
+        let kalla = mapp.rot().join("Källa");
+        let nfd = mapp.rot().join("Ka\u{308}lla");
+        for vanta in [0, 1, 3] {
+            std::thread::sleep(Duration::from_secs(vanta));
+            let lista: Vec<_> = fs::read_dir(mapp.rot())
+                .map(|l| {
+                    l.map(|p| visa(Path::new(&p.unwrap().file_name())))
+                        .collect()
+                })
+                .unwrap_or_default();
+            println!(
+                "efter {vanta} s: lista {lista:?}\n  lstat NFC {:?}, lstat NFD {:?}\n  canonicalize {:?}\n  Diskkalla {:?}\n  fil NFC {:?}",
+                kalla.symlink_metadata().map(|m| m.ino()).map_err(fel),
+                nfd.symlink_metadata().map(|m| m.ino()).map_err(fel),
+                kalla.canonicalize().map(|p| visa(&p)).map_err(fel),
+                Diskkalla::ny(&kalla).map(|_| ()).map_err(|e| e.0.sv),
+                kalla.join("2025/a.jpg").symlink_metadata().map(|m| m.len()).map_err(fel),
+            );
+        }
+        let fil = mapp.rot().join("tid.jpg");
+        fs::write(&fil, b"tid").unwrap();
+        let satt = std::time::UNIX_EPOCH + Duration::from_secs(AR_2010);
+        let oppnad = fs::File::options().write(true).open(&fil).unwrap();
+        println!("sätt tid {:?}", oppnad.set_modified(satt).map_err(fel));
+        drop(oppnad);
+        let tid = |p: &Path| p.metadata().map(|m| m.mtime()).map_err(fel);
+        println!("tid direkt {:?}, satt {AR_2010}", tid(&fil));
+        std::thread::sleep(Duration::from_secs(3));
+        println!("tid efter 3 s {:?}", tid(&fil));
+        fs::create_dir(mapp.rot().join("korg")).unwrap();
+        let till = mapp.rot().join("korg/tid.jpg");
+        println!(
+            "flytt {:?}",
+            crate::flytta_mac::flytta(&fil, &till).map_err(fel)
+        );
+        println!(
+            "efter flytt: källan {:?}, målet {:?}",
+            fil.symlink_metadata().map(|m| m.len()).map_err(fel),
+            till.symlink_metadata().map(|m| m.len()).map_err(fel),
+        );
+        let ny = mapp.rot().join("vanlig.jpg");
+        fs::write(&ny, b"v").unwrap();
+        println!(
+            "vanlig rename {:?}",
+            fs::rename(&ny, mapp.rot().join("korg/vanlig.jpg")).map_err(fel)
+        );
+    }
+}

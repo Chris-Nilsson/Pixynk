@@ -27,7 +27,7 @@ LOGG="$HAR/resultat.txt"
   echo "Pixynk nätverksprov $(date '+%Y-%m-%d %H:%M')"
   echo "macOS $(sw_vers -productVersion), $(uname -m)"
   echo "Delning: ${KALLA#*@}"
-  mount | grep -F " on $(df "$MAPP" | tail -1 | awk '{print $NF}') " | sed 's/^[^ ]*@/…@/'
+  mount | grep -F "$KALLA" | sed 's/^[^ ]*@/…@/'
 } > "$LOGG"
 
 UTAN=(--skip lank --skip last --skip slutar_svara --skip som_inte_gar_att_flytta
@@ -39,6 +39,10 @@ for prov in "$HAR"/prov/*; do
     "$prov" --test-threads=4 "${UTAN[@]}" >> "$LOGG" 2>&1
   grep -E "^test result" "$LOGG" | tail -1
 done
+
+echo "== Mätning" | tee -a "$LOGG"
+env -i HOME="$HOME" PATH=/usr/bin:/bin TMPDIR="$MAPP" BILDSYNK_RCLONE="$HAR" \
+  "$HAR/prov/kopiera" --ignored --exact prov_papperskorg::nas_diagnos --nocapture >> "$LOGG" 2>&1
 
 echo "== Kvar i provmappen efteråt:" >> "$LOGG"
 ls -A "$MAPP" >> "$LOGG"
