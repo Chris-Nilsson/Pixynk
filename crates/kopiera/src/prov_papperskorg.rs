@@ -944,95 +944,80 @@ fn papperskorgen_pa_natverket_och_pa_en_annan_disk() {
 #[test]
 #[ignore = "körs bara av verktyg/mac/nasprov/kor.sh"]
 fn nas_diagnos() {
-    use std::process::Command;
+    use std::io::Write;
+    use std::os::unix::fs::MetadataExt;
+    use std::process::{Command, Stdio};
     use std::time::Duration;
     let fel = |e: std::io::Error| e.raw_os_error();
+    let tid = |p: &Path| p.metadata().map(|m| m.mtime()).map_err(fel);
+    let las = |p: &Path| fs::read(p).map(|d| d.len()).map_err(fel);
+    let satt = std::time::UNIX_EPOCH + Duration::from_secs(AR_2010);
     let rclone = Path::new(&std::env::var_os("BILDSYNK_RCLONE").unwrap()).join("rclone");
-    // Läget som mätningen 2027-01-02 15.01 visade: efter en fil med å i
-    // Källa hittas Källa inte längre med sitt namn i NFC.
     for nr in 0..3 {
         let mapp = testdata::Testmapp::ny();
-        println!("--- omgång {nr}");
-        mapp.mapp("Källa");
+        println!("--- omgång {nr}, satt tid {AR_2010}");
         mapp.mapp("Mål");
-        mapp.skriv(r"Källa\2010\ny å.jpg", b"ny", AR_2010);
-        mapp.skriv(r"Källa\Öland\a.jpg", b"a", AR_2010);
+        mapp.skriv(r"Källa\Öland\a.jpg", b"aaaa", AR_2010);
+        let fil = mapp.rot().join("Källa/Öland/a.jpg");
+        println!("  1 efter skriv: tid {:?}", tid(&fil));
+        println!("  1 läst {:?}, tid {:?}", las(&fil), tid(&fil));
+        std::thread::sleep(Duration::from_secs(1));
+        println!("  1 efter 1 s: tid {:?}", tid(&fil));
+        // Tiden sätts en gång till, utan att innehållet skrivs.
+        let oppnad = fs::File::options().write(true).open(&fil).unwrap();
+        let svar = oppnad.set_modified(satt).map_err(fel);
+        drop(oppnad);
+        println!("  2 satt igen {svar:?}: tid {:?}", tid(&fil));
+        println!("  2 läst {:?}, tid {:?}", las(&fil), tid(&fil));
         std::thread::sleep(Duration::from_secs(2));
-        let nfc = mapp.rot().join("Källa");
-        let nfd = mapp.rot().join("Ka\u{308}lla");
-        let koll = |steg: &str| {
-            println!(
-                "  {steg}: Källa NFC {:?}, NFD {:?}; Öland NFC {:?}, NFD {:?}",
-                nfc.symlink_metadata().map(|_| ()).map_err(fel),
-                nfd.symlink_metadata().map(|_| ()).map_err(fel),
-                nfc.join("Öland")
-                    .symlink_metadata()
-                    .map(|_| ())
-                    .map_err(fel),
-                nfd.join("O\u{308}land")
-                    .symlink_metadata()
-                    .map(|_| ())
-                    .map_err(fel),
-            );
-        };
-        koll("efter 2 s");
-        // rclone på tre sätt, var och en till en egen mapp i Mål.
-        let satt: [(&str, &Path, &str, bool); 3] = [
-            (
-                "NFC, med normalisering",
-                &nfc,
-                "2010/ny å.jpg\nÖland/a.jpg\n",
-                true,
-            ),
-            (
-                "NFC, utan normalisering",
-                &nfc,
-                "2010/ny å.jpg\nÖland/a.jpg\n",
-                false,
-            ),
-            (
-                "NFD, utan normalisering",
-                &nfd,
-                "2010/ny a\u{30a}.jpg\nO\u{308}land/a.jpg\n",
-                false,
-            ),
-        ];
-        for (k, (namn, fran, lista, norm)) in satt.into_iter().enumerate() {
-            let till = mapp.rot().join(format!("Mål/{k}"));
-            let mut kommando = Command::new(&rclone);
-            kommando
-                .arg("copy")
-                .arg(fran)
-                .arg(&till)
-                .args(["--files-from-raw", "-", "--config=", "--local-no-clone"])
-                .args(["--retries=1", "--log-level=ERROR"])
-                .env_clear()
-                .stdin(std::process::Stdio::piped())
-                .stderr(std::process::Stdio::piped());
-            if norm {
-                kommando.arg("--local-unicode-normalization");
-            }
-            let mut barn = kommando.spawn().unwrap();
-            use std::io::Write;
-            barn.stdin
-                .take()
-                .unwrap()
-                .write_all(lista.as_bytes())
-                .unwrap();
-            let svar = barn.wait_with_output().unwrap();
-            let fel_text = String::from_utf8_lossy(&svar.stderr);
-            let mut filer: Vec<String> = Vec::new();
-            for del in ["2010", "Öland"] {
-                if let Ok(l) = fs::read_dir(till.join(del)) {
-                    filer.extend(l.map(|p| format!("{del}/{:?}", p.unwrap().file_name())));
-                }
-            }
-            println!(
-                "  rclone {namn}: kod {:?}, kopierat {filer:?}, fel {:?}",
-                svar.status.code(),
-                fel_text.lines().take(3).collect::<Vec<_>>()
-            );
-        }
-        koll("efter rclone");
+        println!("  2 efter 2 s: tid {:?}", tid(&fil));
+        // rclone med samma val som Pixynk.
+        let mut barn = Command::new(&rclone)
+            .arg("copy")
+            .arg(mapp.rot().join("Källa"))
+            .arg(mapp.rot().join("Mål"))
+            .args(["--files-from-raw", "-", "--ignore-times", "--config="])
+            .args(["--retries=1", "--transfers=1", "--no-update-dir-modtime"])
+            .args(["--local-no-clone", "--local-unicode-normalization"])
+            .args(["--log-level=ERROR"])
+            .env_clear()
+            .stdin(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        barn.stdin
+            .take()
+            .unwrap()
+            .write_all("Öland/a.jpg\n".as_bytes())
+            .unwrap();
+        let ut = barn.wait_with_output().unwrap();
+        let fel_text = String::from_utf8_lossy(&ut.stderr);
+        println!(
+            "  3 rclone kod {:?}, fel {:?}",
+            ut.status.code(),
+            fel_text.lines().take(2).collect::<Vec<_>>()
+        );
+        let kopia = mapp.rot().join("Mål/Öland/a.jpg");
+        println!(
+            "  4 kopian: tid {:?}, källan tid {:?}",
+            tid(&kopia),
+            tid(&fil)
+        );
+        println!("  4 kopian läst {:?}, tid {:?}", las(&kopia), tid(&kopia));
+        std::thread::sleep(Duration::from_secs(3));
+        println!("  4 kopian efter 3 s: tid {:?}", tid(&kopia));
+        println!(
+            "  5 Mål/Öland NFC {:?}, NFD {:?}",
+            mapp.rot()
+                .join("Mål/Öland")
+                .symlink_metadata()
+                .map(|_| ())
+                .map_err(fel),
+            mapp.rot()
+                .join("Ma\u{30a}l/O\u{308}land")
+                .symlink_metadata()
+                .map(|_| ())
+                .map_err(fel),
+        );
     }
 }
