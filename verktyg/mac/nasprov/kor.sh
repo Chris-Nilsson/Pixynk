@@ -32,11 +32,14 @@ LOGG="$HAR/resultat.txt"
 
 UTAN=(--skip lank --skip last --skip slutar_svara --skip som_inte_gar_att_flytta
       --skip byta_tillbaka --skip sista_kopian --skip natverket --skip macfiler_foljer_med)
-for prov in "$HAR"/prov/*; do
-  echo "== $(basename "$prov")" | tee -a "$LOGG"
+# kopiera körs först ett prov i taget och sedan fyra samtidigt, för att se om
+# felen bara kommer när flera prov skriver i nätverksmappen samtidigt.
+for steg in "karna 4" "kopiera 1" "kopiera 4"; do
+  set -- $steg
+  echo "== $1, $2 samtidigt" | tee -a "$LOGG"
   env -i HOME="$HOME" PATH=/usr/bin:/bin TMPDIR="$MAPP" \
     BILDSYNK_RCLONE="$HAR" \
-    "$prov" --test-threads=4 "${UTAN[@]}" >> "$LOGG" 2>&1
+    "$HAR/prov/$1" --test-threads=$2 "${UTAN[@]}" >> "$LOGG" 2>&1
   grep -E "^test result" "$LOGG" | tail -1
 done
 

@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::fs::{self, File};
-use std::io::{Cursor, Read};
+use std::io::{Cursor, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -273,10 +273,14 @@ impl Testmapp {
     pub fn skriv(&self, sokvag: &str, data: &[u8], sekunder: u64) -> &Self {
         let mal = self.rot.join(sokvag_i(sokvag));
         fs::create_dir_all(mal.parent().unwrap()).unwrap();
-        fs::write(&mal, data).unwrap();
-        let tid = UNIX_EPOCH + Duration::from_secs(sekunder);
-        let fil = File::options().write(true).open(&mal).unwrap();
-        fil.set_modified(tid).unwrap();
+        let mut fil = File::create(&mal).unwrap();
+        fil.write_all(data).unwrap();
+        // En nätverksmapp på Mac skickar innehållet till servern först senare.
+        // Då sätter servern ändringstiden till just då, över den satta tiden.
+        karna::till_disken(&fil).unwrap();
+        fil.set_modified(UNIX_EPOCH + Duration::from_secs(sekunder))
+            .unwrap();
+        karna::till_disken(&fil).unwrap();
         self
     }
 
