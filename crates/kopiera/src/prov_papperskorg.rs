@@ -945,71 +945,59 @@ fn papperskorgen_pa_natverket_och_pa_en_annan_disk() {
 #[ignore = "körs bara av verktyg/mac/nasprov/kor.sh"]
 fn nas_diagnos() {
     use std::os::unix::ffi::OsStrExt;
-    use std::os::unix::fs::MetadataExt;
     use std::time::Duration;
     let visa = |p: &Path| p.as_os_str().as_bytes().escape_ascii().to_string();
     let fel = |e: std::io::Error| e.raw_os_error();
-    let tid = |p: &Path| p.metadata().map(|m| m.mtime()).map_err(fel);
-    // Fyra omgångar samtidigt, som när proven körs.
-    let omgang = |nr: usize| {
-        let mut ut = Vec::new();
+    // Samma steg som provet kopierar_at_bada_hallen_och_ror_inget_annat, med
+    // olika namn på mappen och filen, för att se vilka namn som ger felet.
+    let varianter = [
+        ("Källa", "ny å.jpg"),
+        ("Kalla", "ny å.jpg"),
+        ("Källa", "ny a.jpg"),
+        ("Kalla", "ny a.jpg"),
+    ];
+    for (nr, (mapp_namn, fil_namn)) in varianter.into_iter().enumerate() {
         let mapp = testdata::Testmapp::ny();
-        ut.push(format!("--- {nr} rot {}", visa(mapp.rot())));
-        // Som Prov::ny: tomma Källa och Mål först, sedan en fil.
-        mapp.mapp("Källa");
-        mapp.mapp("Mål");
-        mapp.skriv(r"Källa\2025\a.jpg", b"aa", AR_2010);
-        let via = mapp.kalla().vanlig_sokvag(Path::new("Källa"));
-        ut.push(format!(
-            "direkt: Diskkalla via NFC {:?}, Diskkalla via roten {:?}",
-            Diskkalla::ny(&via).map(|_| ()).map_err(|e| e.0.sv),
-            Diskkalla::ny(&mapp.rot().join("Källa"))
-                .map(|_| ())
-                .map_err(|e| e.0.sv),
-        ));
-        ut.push(format!(
-            "  a.jpg tid {:?}, satt {AR_2010}",
-            tid(&mapp.rot().join("Källa/2025/a.jpg"))
-        ));
-        // Som provens gamla sätt: skriv, sätt tid, läs.
-        let gammal = mapp.rot().join("gammal.jpg");
-        fs::write(&gammal, b"gammal").unwrap();
-        let satt = std::time::UNIX_EPOCH + Duration::from_secs(AR_2010);
-        let oppnad = fs::File::options().write(true).open(&gammal).unwrap();
-        let svar = oppnad.set_modified(satt).map_err(fel);
-        drop(oppnad);
-        let fore = tid(&gammal);
-        let last = fs::read(&gammal).map(|d| d.len()).map_err(fel);
-        ut.push(format!(
-            "gammalt sätt: sätt {svar:?}, tid {fore:?}, läst {last:?}, tid efter läsning {:?}",
-            tid(&gammal)
-        ));
+        println!("--- {nr}: mappen {mapp_namn}, filen {fil_namn}");
+        mapp.mapp(mapp_namn);
+        let sida = mapp.rot().join(mapp_namn);
+        let via = mapp.kalla().vanlig_sokvag(Path::new(mapp_namn));
+        let koll = |steg: &str| {
+            println!(
+                "  {steg}: lstat {:?}, canonicalize {:?}, Diskkalla {:?}",
+                sida.symlink_metadata().map(|_| ()).map_err(fel),
+                via.canonicalize().map(|p| visa(&p)).map_err(fel),
+                Diskkalla::ny(&via).map(|_| ()).map_err(|e| e.0.sv),
+            );
+        };
+        koll("tom mapp");
+        let fil = format!(r"{mapp_namn}\2010\{fil_namn}");
+        mapp.skriv(&fil, b"ny", AR_2010);
+        koll("efter filen");
+        mapp.skriv(&format!(r"{mapp_namn}\Öland\a.jpg"), b"a", AR_2010);
+        koll("efter Öland");
         std::thread::sleep(Duration::from_secs(2));
-        ut.push(format!("  tid efter 2 s {:?}", tid(&gammal)));
-        // En nyss skriven fil flyttas direkt.
-        fs::create_dir(mapp.rot().join("korg")).unwrap();
-        let ny = mapp.rot().join("ny.jpg");
-        fs::write(&ny, b"ny").unwrap();
-        let till = mapp.rot().join("korg/ny.jpg");
-        ut.push(format!(
-            "nyss skriven flyttas direkt: {:?}, källan {:?}, målet {:?}",
-            crate::flytta_mac::flytta(&ny, &till).map_err(fel),
-            ny.symlink_metadata().map(|m| m.len()).map_err(fel),
-            till.symlink_metadata().map(|m| m.len()).map_err(fel),
-        ));
-        let ny2 = mapp.rot().join("ny2.jpg");
-        fs::write(&ny2, b"ny2").unwrap();
-        ut.push(format!(
-            "nyss skriven, vanlig rename direkt: {:?}",
-            fs::rename(&ny2, mapp.rot().join("korg/ny2.jpg")).map_err(fel)
-        ));
-        ut.join("\n")
-    };
-    let svar: Vec<String> = std::thread::scope(|s| {
-        let tradar: Vec<_> = (0..4).map(|nr| s.spawn(move || omgang(nr))).collect();
-        tradar.into_iter().map(|t| t.join().unwrap()).collect()
-    });
-    for rad in svar {
-        println!("{rad}");
+        koll("efter 2 s");
+        // Flytt ur en mapp med å, ä eller ö till en nyskapad mapp med samma namn.
+        let till = mapp.rot().join("korg/Öland");
+        fs::create_dir_all(&till).unwrap();
+        let fran = sida.join("Öland/a.jpg");
+        println!(
+            "  flytt ur Öland: {:?}, källan {:?}, målet {:?}",
+            crate::flytta_mac::flytta(&fran, &till.join("a.jpg")).map_err(fel),
+            fran.symlink_metadata().map(|_| ()).map_err(fel),
+            till.join("a.jpg")
+                .symlink_metadata()
+                .map(|_| ())
+                .map_err(fel),
+        );
+        let fran = sida.join("2010").join(fil_namn);
+        let till = mapp.rot().join("korg").join(fil_namn);
+        println!(
+            "  flytt av {fil_namn}: {:?}, målet {:?}",
+            crate::flytta_mac::flytta(&fran, &till).map_err(fel),
+            till.symlink_metadata().map(|_| ()).map_err(fel),
+        );
+        koll("efter flyttarna");
     }
 }
