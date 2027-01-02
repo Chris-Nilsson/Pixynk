@@ -944,60 +944,95 @@ fn papperskorgen_pa_natverket_och_pa_en_annan_disk() {
 #[test]
 #[ignore = "körs bara av verktyg/mac/nasprov/kor.sh"]
 fn nas_diagnos() {
-    use std::os::unix::ffi::OsStrExt;
+    use std::process::Command;
     use std::time::Duration;
-    let visa = |p: &Path| p.as_os_str().as_bytes().escape_ascii().to_string();
     let fel = |e: std::io::Error| e.raw_os_error();
-    // Samma steg som provet kopierar_at_bada_hallen_och_ror_inget_annat, med
-    // olika namn på mappen och filen, för att se vilka namn som ger felet.
-    let varianter = [
-        ("Källa", "ny å.jpg"),
-        ("Kalla", "ny å.jpg"),
-        ("Källa", "ny a.jpg"),
-        ("Kalla", "ny a.jpg"),
-    ];
-    for (nr, (mapp_namn, fil_namn)) in varianter.into_iter().enumerate() {
+    let rclone = Path::new(&std::env::var_os("BILDSYNK_RCLONE").unwrap()).join("rclone");
+    // Läget som mätningen 2027-01-02 15.01 visade: efter en fil med å i
+    // Källa hittas Källa inte längre med sitt namn i NFC.
+    for nr in 0..3 {
         let mapp = testdata::Testmapp::ny();
-        println!("--- {nr}: mappen {mapp_namn}, filen {fil_namn}");
-        mapp.mapp(mapp_namn);
-        let sida = mapp.rot().join(mapp_namn);
-        let via = mapp.kalla().vanlig_sokvag(Path::new(mapp_namn));
+        println!("--- omgång {nr}");
+        mapp.mapp("Källa");
+        mapp.mapp("Mål");
+        mapp.skriv(r"Källa\2010\ny å.jpg", b"ny", AR_2010);
+        mapp.skriv(r"Källa\Öland\a.jpg", b"a", AR_2010);
+        std::thread::sleep(Duration::from_secs(2));
+        let nfc = mapp.rot().join("Källa");
+        let nfd = mapp.rot().join("Ka\u{308}lla");
         let koll = |steg: &str| {
             println!(
-                "  {steg}: lstat {:?}, canonicalize {:?}, Diskkalla {:?}",
-                sida.symlink_metadata().map(|_| ()).map_err(fel),
-                via.canonicalize().map(|p| visa(&p)).map_err(fel),
-                Diskkalla::ny(&via).map(|_| ()).map_err(|e| e.0.sv),
+                "  {steg}: Källa NFC {:?}, NFD {:?}; Öland NFC {:?}, NFD {:?}",
+                nfc.symlink_metadata().map(|_| ()).map_err(fel),
+                nfd.symlink_metadata().map(|_| ()).map_err(fel),
+                nfc.join("Öland")
+                    .symlink_metadata()
+                    .map(|_| ())
+                    .map_err(fel),
+                nfd.join("O\u{308}land")
+                    .symlink_metadata()
+                    .map(|_| ())
+                    .map_err(fel),
             );
         };
-        koll("tom mapp");
-        let fil = format!(r"{mapp_namn}\2010\{fil_namn}");
-        mapp.skriv(&fil, b"ny", AR_2010);
-        koll("efter filen");
-        mapp.skriv(&format!(r"{mapp_namn}\Öland\a.jpg"), b"a", AR_2010);
-        koll("efter Öland");
-        std::thread::sleep(Duration::from_secs(2));
         koll("efter 2 s");
-        // Flytt ur en mapp med å, ä eller ö till en nyskapad mapp med samma namn.
-        let till = mapp.rot().join("korg/Öland");
-        fs::create_dir_all(&till).unwrap();
-        let fran = sida.join("Öland/a.jpg");
-        println!(
-            "  flytt ur Öland: {:?}, källan {:?}, målet {:?}",
-            crate::flytta_mac::flytta(&fran, &till.join("a.jpg")).map_err(fel),
-            fran.symlink_metadata().map(|_| ()).map_err(fel),
-            till.join("a.jpg")
-                .symlink_metadata()
-                .map(|_| ())
-                .map_err(fel),
-        );
-        let fran = sida.join("2010").join(fil_namn);
-        let till = mapp.rot().join("korg").join(fil_namn);
-        println!(
-            "  flytt av {fil_namn}: {:?}, målet {:?}",
-            crate::flytta_mac::flytta(&fran, &till).map_err(fel),
-            till.symlink_metadata().map(|_| ()).map_err(fel),
-        );
-        koll("efter flyttarna");
+        // rclone på tre sätt, var och en till en egen mapp i Mål.
+        let satt: [(&str, &Path, &str, bool); 3] = [
+            (
+                "NFC, med normalisering",
+                &nfc,
+                "2010/ny å.jpg\nÖland/a.jpg\n",
+                true,
+            ),
+            (
+                "NFC, utan normalisering",
+                &nfc,
+                "2010/ny å.jpg\nÖland/a.jpg\n",
+                false,
+            ),
+            (
+                "NFD, utan normalisering",
+                &nfd,
+                "2010/ny a\u{30a}.jpg\nO\u{308}land/a.jpg\n",
+                false,
+            ),
+        ];
+        for (k, (namn, fran, lista, norm)) in satt.into_iter().enumerate() {
+            let till = mapp.rot().join(format!("Mål/{k}"));
+            let mut kommando = Command::new(&rclone);
+            kommando
+                .arg("copy")
+                .arg(fran)
+                .arg(&till)
+                .args(["--files-from-raw", "-", "--config=", "--local-no-clone"])
+                .args(["--retries=1", "--log-level=ERROR"])
+                .env_clear()
+                .stdin(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::piped());
+            if norm {
+                kommando.arg("--local-unicode-normalization");
+            }
+            let mut barn = kommando.spawn().unwrap();
+            use std::io::Write;
+            barn.stdin
+                .take()
+                .unwrap()
+                .write_all(lista.as_bytes())
+                .unwrap();
+            let svar = barn.wait_with_output().unwrap();
+            let fel_text = String::from_utf8_lossy(&svar.stderr);
+            let mut filer: Vec<String> = Vec::new();
+            for del in ["2010", "Öland"] {
+                if let Ok(l) = fs::read_dir(till.join(del)) {
+                    filer.extend(l.map(|p| format!("{del}/{:?}", p.unwrap().file_name())));
+                }
+            }
+            println!(
+                "  rclone {namn}: kod {:?}, kopierat {filer:?}, fel {:?}",
+                svar.status.code(),
+                fel_text.lines().take(3).collect::<Vec<_>>()
+            );
+        }
+        koll("efter rclone");
     }
 }
